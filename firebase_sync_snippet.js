@@ -9,12 +9,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyD7JBOIJ__t84-OsScMbx01m1NS...",
+  apiKey: "AIzaSyD7JBOIJ__t84-OsScMbxO1m1NSbIaM1Co",
   authDomain: "santuario-cabc5.firebaseapp.com",
   projectId: "santuario-cabc5",
   storageBucket: "santuario-cabc5.firebasestorage.app",
   messagingSenderId: "890311570365",
-  appId: "1:890311570365:web:b383a7df8691e3...",
+  appId: "1:890311570365:web:b383a7df8691e3c197d8d4",
   measurementId: "G-VP4REGPVW5"
 };
 
@@ -25,6 +25,17 @@ const ROOM_ID = "SANT01";
 const roomRef = doc(db, "rooms", ROOM_ID);
 
 let applyingRemoteUpdate = false;
+
+function setSyncStatus(label, isError = false) {
+  window.__santuarioSyncStatus = { label, isError };
+  const el = document.querySelector("[data-sync-status]");
+  if (el) {
+    el.textContent = label;
+    el.className = isError
+      ? "text-[10px] text-amber-300 font-semibold mt-0.5"
+      : "text-[10px] text-emerald-400 font-semibold mt-0.5";
+  }
+}
 
 window.persistCloud = async function persistCloud(stateObj) {
   if (applyingRemoteUpdate) return;
@@ -40,35 +51,52 @@ window.persistCloud = async function persistCloud(stateObj) {
       },
       { merge: true }
     );
+    setSyncStatus("● Online (Firestore)");
   } catch (err) {
     console.error("Erro ao salvar no Firestore:", err);
+    setSyncStatus("● Local (erro Firestore)", true);
   }
 };
 
 export function startRoomSync(getState, setState, renderFn, scrollFn) {
-  getDoc(roomRef).then((snap) => {
-    if (!snap.exists()) {
-      window.persistCloud(getState());
-    }
-  });
-
-  return onSnapshot(roomRef, (snap) => {
-    if (!snap.exists()) return;
-    const remote = snap.data();
-    const current = getState();
-
-    applyingRemoteUpdate = true;
-    setState({
-      ...current,
-      scene: remote.scene || current.scene,
-      unlockSpecials: Boolean(remote.unlockSpecials),
-      characters: Array.isArray(remote.characters) ? remote.characters : current.characters,
-      messages: Array.isArray(remote.messages) ? remote.messages : current.messages
+  getDoc(roomRef)
+    .then((snap) => {
+      if (!snap.exists()) {
+        window.persistCloud(getState());
+      } else {
+        setSyncStatus("● Online (Firestore)");
+      }
+    })
+    .catch((err) => {
+      console.error("Erro ao ler sala no Firestore:", err);
+      setSyncStatus("● Local (sem acesso)", true);
     });
-    renderFn();
-    if (scrollFn) scrollFn();
-    setTimeout(() => {
-      applyingRemoteUpdate = false;
-    }, 50);
-  });
+
+  return onSnapshot(
+    roomRef,
+    (snap) => {
+      if (!snap.exists()) return;
+      const remote = snap.data();
+      const current = getState();
+
+      applyingRemoteUpdate = true;
+      setState({
+        ...current,
+        scene: remote.scene || current.scene,
+        unlockSpecials: Boolean(remote.unlockSpecials),
+        characters: Array.isArray(remote.characters) ? remote.characters : current.characters,
+        messages: Array.isArray(remote.messages) ? remote.messages : current.messages
+      });
+      renderFn();
+      if (scrollFn) scrollFn();
+      setSyncStatus("● Online (Firestore)");
+      setTimeout(() => {
+        applyingRemoteUpdate = false;
+      }, 80);
+    },
+    (err) => {
+      console.error("Erro no onSnapshot:", err);
+      setSyncStatus("● Local (bloqueado)", true);
+    }
+  );
 }
