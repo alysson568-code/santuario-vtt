@@ -1097,5 +1097,15 @@
       scrollChatBottom();
     });
   </script>
+  <script type="module">
+    import { startRoomSync } from "./firebase_sync_snippet.js";
+
+    startRoomSync(
+      () => state,
+      (nextState) => { state = nextState; },
+      () => render(),
+      () => scrollChatBottom()
+    );
+  </script>
 </body>
 </html>
