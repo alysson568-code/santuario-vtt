@@ -25,6 +25,7 @@ const ROOM_ID = "SANT01";
 const roomRef = doc(db, "rooms", ROOM_ID);
 
 let applyingRemoteUpdate = false;
+let connectedOnce = false;
 
 function setSyncStatus(label, isError = false) {
   window.__santuarioSyncStatus = { label, isError };
@@ -51,30 +52,47 @@ window.persistCloud = async function persistCloud(stateObj) {
       },
       { merge: true }
     );
+    connectedOnce = true;
     setSyncStatus("● Online (Firestore)");
   } catch (err) {
     console.error("Erro ao salvar no Firestore:", err);
-    setSyncStatus("● Local (erro Firestore)", true);
+    setSyncStatus(`● Local (${err?.code || "erro"})`, true);
   }
 };
 
 export function startRoomSync(getState, setState, renderFn, scrollFn) {
+  setSyncStatus("● Conectando...");
+
+  const timeoutId = setTimeout(() => {
+    if (!connectedOnce) {
+      setSyncStatus("● Local (Firestore não respondeu)", true);
+    }
+  }, 6000);
+
   getDoc(roomRef)
     .then((snap) => {
+      clearTimeout(timeoutId);
       if (!snap.exists()) {
         window.persistCloud(getState());
       } else {
+        connectedOnce = true;
         setSyncStatus("● Online (Firestore)");
       }
     })
     .catch((err) => {
+      clearTimeout(timeoutId);
       console.error("Erro ao ler sala no Firestore:", err);
-      setSyncStatus("● Local (sem acesso)", true);
+      setSyncStatus(`● Local (${err?.code || "sem acesso"})`, true);
     });
 
   return onSnapshot(
     roomRef,
+    { includeMetadataChanges: true },
     (snap) => {
+      if (snap.metadata.fromCache && !snap.exists()) return;
+      clearTimeout(timeoutId);
+      connectedOnce = true;
+
       if (!snap.exists()) return;
       const remote = snap.data();
       const current = getState();
@@ -89,14 +107,15 @@ export function startRoomSync(getState, setState, renderFn, scrollFn) {
       });
       renderFn();
       if (scrollFn) scrollFn();
-      setSyncStatus("● Online (Firestore)");
+      setSyncStatus(snap.metadata.fromCache ? "● Cache local" : "● Online (Firestore)");
       setTimeout(() => {
         applyingRemoteUpdate = false;
       }, 80);
     },
     (err) => {
+      clearTimeout(timeoutId);
       console.error("Erro no onSnapshot:", err);
-      setSyncStatus("● Local (bloqueado)", true);
+      setSyncStatus(`● Local (${err?.code || "bloqueado"})`, true);
     }
   );
 }
