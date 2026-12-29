@@ -512,11 +512,14 @@ export default function SantuarioVTT() {
 
   // --- Ficha (criar/editar) ---
   const takenArmors = (exceptId) => new Set(chars.filter((c) => c.id !== exceptId).map((c) => c.armorName));
+  const takenFaces = (exceptId) => new Set(chars.filter((c) => c.id !== exceptId).map((c) => c.avatar));
+  const freeFaces = (gender, exceptId) => (gender === 'amazona' ? FEMALE_FACES : MALE_FACES).filter((f) => !takenFaces(exceptId).has(f));
   const openNew = (isNpc = false) => {
-    const armor = ARMOR_BY_NAME['Pégaso'];
+    const takenA = takenArmors(null);
+    const armor = ALL_ARMORS.slice(0, 10).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso'];
     setEditId(null);
     setForm({
-      name: '', avatar: 'c1', gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
+      name: '', avatar: freeFaces('cavaleiro', null)[0] || 'c1', gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
       attrs: { ...DEFAULT_ATTRS }, hpMax: 10, cosmoMax: 6, armorMax: 6,
       specials: [...armor.specials], randomUsed: false,
     });
@@ -544,7 +547,7 @@ export default function SantuarioVTT() {
     });
     const armor = pick(allowed.length ? allowed : ALL_ARMORS.slice(0, 10));
     setForm({
-      ...form, name: pick(RANDOM_NAMES), avatar: pick(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES),
+      ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId).length ? freeFaces(form.gender, editId) : (form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES)),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
       randomUsed: gm ? form.randomUsed : true,
     });
@@ -1046,13 +1049,13 @@ export default function SantuarioVTT() {
                 <span className="text-xs font-semibold text-slate-400">{form.gender === 'amazona' ? 'Rosto da Amazona' : 'Rosto do Cavaleiro'}</span>
                 <span className="flex gap-1">
                   {[['cavaleiro', '♂ Cavaleiro'], ['amazona', '♀ Amazona']].map(([g, label]) => (
-                    <button key={g} type="button" onClick={() => { const list = g === 'amazona' ? FEMALE_FACES : MALE_FACES; setForm({ ...form, gender: g, avatar: list.includes(form.avatar) ? form.avatar : list[0] }); }}
+                    <button key={g} type="button" onClick={() => { const list = g === 'amazona' ? FEMALE_FACES : MALE_FACES; const free = freeFaces(g, editId); setForm({ ...form, gender: g, avatar: list.includes(form.avatar) && !takenFaces(editId).has(form.avatar) ? form.avatar : (free[0] || list[0]) }); }}
                       className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${form.gender === g ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>{label}</button>
                   ))}
                 </span>
               </div>
               <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
-                {(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES).map((face) => (
+                {(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES).filter((face) => face === form.avatar || !takenFaces(editId).has(face)).map((face) => (
                   <button key={face} type="button" onClick={() => setForm({ ...form, avatar: face })} aria-label={`Rosto ${face}`}
                     className={`flex items-center justify-center rounded-2xl border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
                     <Face avatar={face} size={44} />
