@@ -15,14 +15,20 @@ export const SCHEMA_VERSION = 2;
 export const MSG_PAGE_SIZE = 200;
 export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
 export const ATTR_KEYS = ['F', 'H', 'V', 'C', 'A', 'R'];
-export const ATTR_LABELS = { F: 'Força', H: 'Habilidade', V: 'Velocidade', C: 'Cosmo', A: 'Armadura', R: 'Resistência' };
-export const DEFAULT_ATTRS = { F: 2, H: 2, V: 2, C: 2, A: 1, R: 1 };
+export const ATTR_LABELS = { F: 'Força', H: 'Habilidade', V: 'Vitalidade', C: 'Cosmo', A: 'Armadura', R: 'Resistência' };
+export const DEFAULT_ATTRS = { F: 2, H: 2, V: 2, C: 1, A: 1, R: 2 };
 export const MAX_POINTS = 40;
+export const START_POINTS = 10;
+export const pvMax = (attrs) => Math.max(1, (attrs?.V || 0) * 5);
+export const paMax = (attrs) => Math.max(0, (attrs?.R || 0) * 3);
 export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
-export const FACE_IDS = Array.from({ length: 25 }, (_, i) => `c${i + 1}`);
+export const FACE_IDS = Array.from({ length: 41 }, (_, i) => `c${i + 1}`);
+export const NPC_FACES = Array.from({ length: 16 }, (_, i) => `c${26 + i}`);
+export const NPC_MALE_FACES = ['c26','c28','c29','c31','c33','c34','c36','c37'];
+export const NPC_FEMALE_FACES = ['c27','c30','c32','c35','c38','c39','c40','c41'];
 export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21'];
 export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25'];
 export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
@@ -108,9 +114,10 @@ export function rollAction(char, type, die) {
   const attrs = normalizeAttrs(char?.attrs);
   const key = { attack: 'F', defense: 'A', dodge: 'H' }[type];
   if (!key) throw new RangeError('ação inválida');
-  if (attrs[key] <= 0 && !(type === 'defense' && Number(char?.armorHp) > 0)) return { blocked: 'zero', key };
-  const armorSpent = type === 'defense' && Number(char?.armorHp) > 0 ? 1 : 0;
-  const bonus = type === 'defense' && !armorSpent ? 0 : attrs[key];
+  if (type === 'defense' && !(Number(char?.armorHp) > 0)) return { blocked: 'armor', key };
+  if (attrs[key] <= 0) return { blocked: 'zero', key };
+  const armorSpent = type === 'defense' ? 1 : 0;
+  const bonus = attrs[key];
   return { die, total: die + bonus, armorSpent, key };
 }
 export function techniqueCost(index) { return index + 1; }

@@ -533,6 +533,54 @@ export const ARMOR_GROUPS = [
         ]
       },
       {
+        "name": "Cólquida",
+        "icon": "🐉",
+        "color": "#22c55e",
+        "minPts": 28,
+        "myth": "Dragão negro que guardava o velocino de ouro.",
+        "specials": [
+          "Cólera do Dragão Negro",
+          "Veneno de Cólquida",
+          "Escamas do Abismo"
+        ]
+      },
+      {
+        "name": "Cicno",
+        "icon": "🦢",
+        "color": "#38bdf8",
+        "minPts": 28,
+        "myth": "Cisne negro de gelo eterno.",
+        "specials": [
+          "Pó de Diamante Negro",
+          "Canto do Cisne Negro",
+          "Zero Absoluto Sombrio"
+        ]
+      },
+      {
+        "name": "Equidna",
+        "icon": "🐍",
+        "color": "#a855f7",
+        "minPts": 28,
+        "myth": "Mãe dos monstros, serpente de correntes vivas.",
+        "specials": [
+          "Correntes da Equidna",
+          "Abraço da Serpente",
+          "Tempestade Negra"
+        ]
+      },
+      {
+        "name": "Éthon",
+        "icon": "🔥",
+        "color": "#ef4444",
+        "minPts": 28,
+        "myth": "Fênix negra renascida das chamas do inferno.",
+        "specials": [
+          "Ave Fênix Negra",
+          "Chamas do Inferno",
+          "Renascimento Sombrio"
+        ]
+      },
+      {
         "name": "Dubhe Alfa",
         "icon": "🐉",
         "color": "#38bdf8",

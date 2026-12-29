@@ -15,13 +15,13 @@ import {
   LIFE_PHRASES, RANDOM_NAMES, SCENES,
 } from './lib/armors.js';
 import {
-  ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, MAX_POINTS,
+  ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
   rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
-} from './lib/model.js';
+pvMax, paMax, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
@@ -447,7 +447,7 @@ export default function SantuarioVTT() {
     const die = d6();
     const result = rollAction(active, type, die);
     if (result.blocked) {
-      charMsg(active, { kind: 'zero', text: `⚠️ ${pick(ZERO_MSGS[result.key] || ZERO_MSGS.F)}` });
+      charMsg(active, { kind: 'zero', text: result.blocked === 'armor' ? '⚠️ A armadura está quebrada! Sem Defesa — só Esquiva!' : `⚠️ ${pick(ZERO_MSGS[result.key] || ZERO_MSGS.F)}` });
       sfx.alert();
       return;
     }
@@ -513,14 +513,19 @@ export default function SantuarioVTT() {
   // --- Ficha (criar/editar) ---
   const takenArmors = (exceptId) => new Set(chars.filter((c) => c.id !== exceptId).map((c) => c.armorName));
   const takenFaces = (exceptId) => new Set(chars.filter((c) => c.id !== exceptId).map((c) => c.avatar));
-  const freeFaces = (gender, exceptId) => (gender === 'amazona' ? FEMALE_FACES : MALE_FACES).filter((f) => !takenFaces(exceptId).has(f));
+  const faceList = (gender, isNpc) => isNpc
+    ? (gender === 'amazona' ? NPC_FEMALE_FACES : NPC_MALE_FACES)
+    : (gender === 'amazona' ? FEMALE_FACES : MALE_FACES);
+  const freeFaces = (gender, exceptId, isNpc = false) => faceList(gender, isNpc).filter((f) => !takenFaces(exceptId).has(f));
   const openNew = (isNpc = false) => {
     const takenA = takenArmors(null);
-    const armor = ALL_ARMORS.slice(0, 10).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso'];
+    const armor = isNpc
+      ? (ALL_ARMORS.filter((a) => a.specialOnly).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Belerofonte'])
+      : (ALL_ARMORS.slice(0, 10).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso']);
     setEditId(null);
     setForm({
-      name: '', avatar: freeFaces('cavaleiro', null)[0] || 'c1', gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
-      attrs: { ...DEFAULT_ATTRS }, hpMax: 10, cosmoMax: 6, armorMax: 6,
+      name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
+      attrs: { ...DEFAULT_ATTRS }, cosmoMax: 6,
       specials: [...armor.specials], randomUsed: false,
     });
     setModal(true);
@@ -528,14 +533,14 @@ export default function SantuarioVTT() {
   const openEdit = (char) => {
     setEditId(char.id);
     setForm({
-      name: char.name, avatar: char.avatar, gender: FEMALE_FACES.includes(char.avatar) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
-      isNpc: char.isNpc, attrs: { ...char.attrs }, hpMax: char.hpMax,
-      cosmoMax: char.cosmoMax, armorMax: char.armorMax,
+      name: char.name, avatar: char.avatar, gender: (FEMALE_FACES.includes(char.avatar) || NPC_FEMALE_FACES.includes(char.avatar)) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
+      isNpc: char.isNpc, attrs: { ...char.attrs }, cosmoMax: char.cosmoMax,
       specials: [...char.specials], randomUsed: char.randomUsed,
     });
     setModal(true);
   };
   const formPts = form ? totalStats(form.attrs) : 0;
+  const formCap = (!editId && form && !form.isNpc && !gm) ? START_POINTS : MAX_POINTS;
   const formAllowed = form ? allowedArmors({
     pts: formPts, isNew: !editId, isGM: gm, unlockSpecials,
     taken: takenArmors(editId), current: form.armorName,
@@ -547,7 +552,7 @@ export default function SantuarioVTT() {
     });
     const armor = pick(allowed.length ? allowed : ALL_ARMORS.slice(0, 10));
     setForm({
-      ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId).length ? freeFaces(form.gender, editId) : (form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES)),
+      ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
       randomUsed: gm ? form.randomUsed : true,
     });
@@ -562,9 +567,9 @@ export default function SantuarioVTT() {
       name: form.name.trim() || 'Cavaleiro',
       avatar: form.avatar, armorName: form.armorName, color: form.color,
       isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed,
-      hp: existing ? clamp(existing.hp, -1, form.hpMax) : form.hpMax, hpMax: form.hpMax,
+      hp: existing ? clamp(existing.hp, -1, pvMax(form.attrs)) : pvMax(form.attrs), hpMax: pvMax(form.attrs),
       cosmo: existing ? clamp(existing.cosmo, 0, form.cosmoMax) : form.cosmoMax, cosmoMax: form.cosmoMax,
-      armorHp: existing ? clamp(existing.armorHp, 0, form.armorMax) : form.armorMax, armorMax: form.armorMax,
+      armorHp: existing ? clamp(existing.armorHp, 0, paMax(form.attrs)) : paMax(form.attrs), armorMax: paMax(form.attrs),
       specials: form.specials,
       ownerId: existing?.ownerId || (form.isNpc ? null : playerId),
       ownerUid: existing?.ownerUid || (form.isNpc ? null : authUid),
@@ -854,7 +859,7 @@ export default function SantuarioVTT() {
                 <div className="grid grid-cols-4 gap-1.5">
                   <button type="button" disabled={!canControl(active)} onClick={() => setShowSpecials(true)} className="btn-arcano-gold rounded-full py-1.5 text-[11px] font-extrabold disabled:opacity-40"><Sparkles className="inline h-3.5 w-3.5" /> ESPECIAL</button>
                   <button type="button" disabled={!canControl(active)} onClick={() => performRoll('attack')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">⚔️ Golpe</button>
-                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
+                  <button type="button" disabled={!canControl(active) || active.armorHp <= 0} title={active.armorHp <= 0 ? 'Armadura quebrada: só Esquiva' : ''} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
                   <button type="button" disabled={!canControl(active)} onClick={() => performRoll('dodge')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">💨 Esquiva</button>
                 </div>
                 <form onSubmit={sendChat} className="flex items-center gap-2">
@@ -1046,16 +1051,16 @@ export default function SantuarioVTT() {
               placeholder="Nome do personagem" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400">{form.gender === 'amazona' ? 'Rosto da Amazona' : 'Rosto do Cavaleiro'}</span>
+                <span className="text-xs font-semibold text-slate-400">{form.isNpc ? (form.gender === 'amazona' ? 'Rosto da NPC Amazona' : 'Rosto do NPC Cavaleiro') : form.gender === 'amazona' ? 'Rosto da Amazona' : 'Rosto do Cavaleiro'}</span>
                 <span className="flex gap-1">
                   {[['cavaleiro', '♂ Cavaleiro'], ['amazona', '♀ Amazona']].map(([g, label]) => (
-                    <button key={g} type="button" onClick={() => { const list = g === 'amazona' ? FEMALE_FACES : MALE_FACES; const free = freeFaces(g, editId); setForm({ ...form, gender: g, avatar: list.includes(form.avatar) && !takenFaces(editId).has(form.avatar) ? form.avatar : (free[0] || list[0]) }); }}
+                    <button key={g} type="button" onClick={() => { const list = faceList(g, form.isNpc); const free = freeFaces(g, editId, form.isNpc); setForm({ ...form, gender: g, avatar: list.includes(form.avatar) && !takenFaces(editId).has(form.avatar) ? form.avatar : (free[0] || list[0]) }); }}
                       className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${form.gender === g ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>{label}</button>
                   ))}
                 </span>
               </div>
               <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
-                {(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES).filter((face) => face === form.avatar || !takenFaces(editId).has(face)).map((face) => (
+                {faceList(form.gender, form.isNpc).filter((face) => face === form.avatar || !takenFaces(editId).has(face)).map((face) => (
                   <button key={face} type="button" onClick={() => setForm({ ...form, avatar: face })} aria-label={`Rosto ${face}`}
                     className={`flex items-center justify-center rounded-2xl border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
                     <Face avatar={face} size={44} />
@@ -1064,7 +1069,7 @@ export default function SantuarioVTT() {
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-300">Total: <strong className="text-amber-300">{formPts}/{MAX_POINTS} pts</strong></span>
+              <span className="font-semibold text-slate-300">Total: <strong className="text-amber-300">{formPts}/{formCap} pts</strong></span>
               <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${tierBadge(tierForPoints(formPts))}`}>{tierForPoints(formPts)}</span>
               {!editId && !gm && <span className="text-slate-400">Ficha nova começa de Bronze; evolua os pontos para Prata/Ouro.</span>}
             </div>
@@ -1100,7 +1105,7 @@ export default function SantuarioVTT() {
                 <div key={k} className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-900 p-1.5" title={ATTR_LABELS[k]}>
                   <span className="text-[11px] font-bold text-amber-300">{k}</span>
                   <button type="button" aria-label={`Aumentar ${k}`}
-                    onClick={() => { if (formPts < MAX_POINTS || gm) setForm({ ...form, attrs: { ...form.attrs, [k]: clamp(form.attrs[k] + 1, 0, LIMITS.attr) } }); }}
+                    onClick={() => { if (formPts < formCap || gm) setForm({ ...form, attrs: { ...form.attrs, [k]: clamp(form.attrs[k] + 1, 0, LIMITS.attr) } }); }}
                     className="mt-1 w-full rounded bg-slate-800 py-0.5 text-xs font-bold">+</button>
                   <span className="my-1 text-sm font-extrabold">{form.attrs[k]}</span>
                   <button type="button" aria-label={`Diminuir ${k}`}
@@ -1110,7 +1115,9 @@ export default function SantuarioVTT() {
               ))}
             </div>
             <div className="grid grid-cols-3 gap-2 text-xs">
-              {[['hpMax', 'PV Máx'], ['cosmoMax', 'Cosmo Máx'], ['armorMax', 'Armadura Máx']].map(([field, label]) => (
+              <div className="rounded-lg border border-emerald-800 bg-slate-900 px-2.5 py-2 text-center"><span className="text-slate-400">PV (V×5) </span><b className="text-emerald-300">{pvMax(form.attrs)}</b></div>
+              <div className="rounded-lg border border-amber-800 bg-slate-900 px-2.5 py-2 text-center"><span className="text-slate-400">PA (R×3) </span><b className="text-amber-300">{paMax(form.attrs)}</b></div>
+              {[['cosmoMax', 'Cosmo Máx']].map(([field, label]) => (
                 <label key={field} className="space-y-1">
                   <span className="text-slate-400">{label}</span>
                   <input type="number" min="1" max="999" value={form[field]}

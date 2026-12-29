@@ -7,10 +7,10 @@ import {
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras do original: 46 (10 Bronze, 20 Prata, 12 Ouro, 4 Especiais)', () => {
-  assert.equal(ALL_ARMORS.length, 46);
+test('armaduras: 50 (10 Bronze, 20 Prata, 12 Ouro, 8 Especiais)', () => {
+  assert.equal(ALL_ARMORS.length, 50);
   const by = (t) => ALL_ARMORS.filter((a) => a.tier === t).length;
-  assert.deepEqual([by('Bronze'), by('Prata'), by('Ouro'), by('Especial')], [10, 20, 12, 4]);
+  assert.deepEqual([by('Bronze'), by('Prata'), by('Ouro'), by('Especial')], [10, 20, 12, 8]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
 });
@@ -43,10 +43,9 @@ test('rolagens do original: golpe/defesa/esquiva e técnica', () => {
   assert.equal(def.total, 5); // 4+A1
   assert.equal(def.armorSpent, 1);
   const semArmadura = rollAction({ ...c, armorHp: 0 }, 'defense', 4);
-  assert.equal(semArmadura.total, 4); // 1d6 puro
-  assert.equal(semArmadura.armorSpent, 0);
-  assert.equal(rollTechnique(c, 0, 4).total, 8); // 4+C2+2, custo 1
-  assert.equal(rollTechnique(c, 2, 4).total, 10); // 4+C2+4, custo 3
+  assert.equal(semArmadura.blocked, 'armor'); // quebrada: só esquiva
+  assert.equal(rollTechnique(c, 0, 4).total, 7); // 4+C1+2, custo 1
+  assert.equal(rollTechnique(c, 2, 4).total, 9); // 4+C1+4, custo 3
   assert.equal(rollTechnique({ ...c, cosmo: 1 }, 2, 4).blocked, 'cosmo');
 });
 
