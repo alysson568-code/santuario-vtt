@@ -15,7 +15,7 @@ import {
   LIFE_PHRASES, RANDOM_NAMES, SCENES,
 } from './lib/armors.js';
 import {
-  ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, LIMITS, MAX_POINTS,
+  ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, MAX_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
@@ -508,7 +508,7 @@ export default function SantuarioVTT() {
     const armor = ARMOR_BY_NAME['Pégaso'];
     setEditId(null);
     setForm({
-      name: '', avatar: 'c1', armorName: armor.name, color: armor.color, isNpc,
+      name: '', avatar: 'c1', gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
       attrs: { ...DEFAULT_ATTRS }, hpMax: 10, cosmoMax: 6, armorMax: 6,
       specials: [...armor.specials], randomUsed: false,
     });
@@ -517,7 +517,7 @@ export default function SantuarioVTT() {
   const openEdit = (char) => {
     setEditId(char.id);
     setForm({
-      name: char.name, avatar: char.avatar, armorName: char.armorName, color: char.color,
+      name: char.name, avatar: char.avatar, gender: FEMALE_FACES.includes(char.avatar) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
       isNpc: char.isNpc, attrs: { ...char.attrs }, hpMax: char.hpMax,
       cosmoMax: char.cosmoMax, armorMax: char.armorMax,
       specials: [...char.specials], randomUsed: char.randomUsed,
@@ -536,7 +536,7 @@ export default function SantuarioVTT() {
     });
     const armor = pick(allowed.length ? allowed : ALL_ARMORS.slice(0, 10));
     setForm({
-      ...form, name: pick(RANDOM_NAMES), avatar: pick(FACE_IDS),
+      ...form, name: pick(RANDOM_NAMES), avatar: pick(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
       randomUsed: gm ? form.randomUsed : true,
     });
@@ -1034,9 +1034,17 @@ export default function SantuarioVTT() {
             <input value={form.name} maxLength={LIMITS.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="Nome do personagem" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
             <div>
-              <div className="mb-1.5 text-xs font-semibold text-slate-400">Rosto do Cavaleiro</div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-400">{form.gender === 'amazona' ? 'Rosto da Amazona' : 'Rosto do Cavaleiro'}</span>
+                <span className="flex gap-1">
+                  {[['cavaleiro', '♂ Cavaleiro'], ['amazona', '♀ Amazona']].map(([g, label]) => (
+                    <button key={g} type="button" onClick={() => { const list = g === 'amazona' ? FEMALE_FACES : MALE_FACES; setForm({ ...form, gender: g, avatar: list.includes(form.avatar) ? form.avatar : list[0] }); }}
+                      className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${form.gender === g ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>{label}</button>
+                  ))}
+                </span>
+              </div>
               <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
-                {FACE_IDS.map((face) => (
+                {(form.gender === 'amazona' ? FEMALE_FACES : MALE_FACES).map((face) => (
                   <button key={face} type="button" onClick={() => setForm({ ...form, avatar: face })} aria-label={`Rosto ${face}`}
                     className={`flex items-center justify-center rounded-2xl border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
                     <Face avatar={face} size={44} />

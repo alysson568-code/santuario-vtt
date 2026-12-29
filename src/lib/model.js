@@ -22,7 +22,9 @@ export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
-export const FACE_IDS = Array.from({ length: 22 }, (_, i) => `c${i + 1}`);
+export const FACE_IDS = Array.from({ length: 25 }, (_, i) => `c${i + 1}`);
+export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21'];
+export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25'];
 export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
 export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
 export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];
