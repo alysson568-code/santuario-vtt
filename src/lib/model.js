@@ -20,9 +20,9 @@ export const DEFAULT_ATTRS = { F: 2, H: 2, V: 2, C: 2, A: 1, R: 1 };
 export const MAX_POINTS = 40;
 export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
-// Rostos: retratos c1..c20 (src/lib/faceImages.js); emojis do original
+// Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
-export const FACE_IDS = Array.from({ length: 20 }, (_, i) => `c${i + 1}`);
+export const FACE_IDS = Array.from({ length: 22 }, (_, i) => `c${i + 1}`);
 export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
 export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
 export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];

@@ -24,6 +24,7 @@ import {
 } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
+import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { DICE_IMAGE } from './lib/diceImage.js';
 import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
 
@@ -50,9 +51,9 @@ function StatusBadge({ char, always = false }) {
 function Face({ avatar, size = 46, ring }) {
   const src = FACE_IMAGES[avatar];
   if (src) {
-    return <img src={src} alt="" width={size} height={size}
-      className="inline-block shrink-0 rounded-full object-cover align-[-4px]"
-      style={{ width: size, height: size, boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
+    return <img src={src} alt="" width={size} height={Math.round(size * 1.25)}
+      className="inline-block shrink-0 object-cover align-[-4px]"
+      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 18%', boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
   }
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-900/80"
@@ -63,6 +64,13 @@ function Face({ avatar, size = 46, ring }) {
 }
 function ArmorEmblem({ armor, size = 38 }) {
   const a = armor || ALL_ARMORS[0];
+  const src = ARMOR_IMAGES[a.name];
+  if (src) {
+    return <img src={src} alt={`Armadura de ${a.name}`} width={size} height={size}
+      className="urn-box shrink-0 object-cover"
+      style={{ width: size, height: size, borderRadius: 12, border: '2px solid rgba(252,211,77,0.85)', boxShadow: `0 0 14px ${a.color}66` }}
+      title={`Armadura de ${a.name}`} />;
+  }
   return (
     <span className="urn-box shrink-0 inline-flex items-center justify-center relative"
       style={{ width: size, height: size, borderRadius: 10, border: `2px solid ${a.color}`, fontSize: Math.round(size * 0.52) }}
@@ -626,12 +634,13 @@ export default function SantuarioVTT() {
       const armor = ARMOR_BY_NAME[imgCard[1]] || ALL_ARMORS.find((a) => a.name.toLowerCase() === imgCard[1].toLowerCase());
       const scene = SCENES.find((s) => s.id === imgCard[1]);
       const faceSrc = FACE_IMAGES[imgCard[1]];
+      const armorSrc = armor ? ARMOR_IMAGES[armor.name] : null;
       const sceneSrc = SCENE_IMAGES[imgCard[1]];
       return (
         <div key={m.id} className="flex justify-center">
           <div className="narrate-card w-64 max-w-[92%] p-3 text-center">
-            {faceSrc || sceneSrc
-              ? <img src={faceSrc || sceneSrc} alt="" className="mx-auto aspect-square w-56 max-w-full rounded-2xl object-cover" />
+            {faceSrc || sceneSrc || armorSrc
+              ? <img src={faceSrc || sceneSrc || armorSrc} alt="" className="mx-auto aspect-square w-56 max-w-full rounded-2xl object-cover" />
               : (
                 <div className="mx-auto flex aspect-square w-56 max-w-full items-center justify-center rounded-2xl text-8xl"
                   style={{ background: armor ? `radial-gradient(circle at 50% 35%, ${armor.color}55, rgba(5,12,36,0.9) 70%)` : 'rgba(5,12,36,0.9)', border: `2px solid ${armor?.color || '#f59e0b'}` }}>
@@ -827,7 +836,7 @@ export default function SantuarioVTT() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <ArmorEmblem armor={activeArmor} size={42} />
+                    <ArmorEmblem armor={activeArmor} size={92} />
                     <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
                   </div>
                 </div>
@@ -867,7 +876,7 @@ export default function SantuarioVTT() {
                         <StatusBadge char={active} always />
                       </div>
                     </div>
-                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={56} /></div>
+                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={88} /></div>
                   </div>
                   <div className="mt-2 text-xs text-slate-200">
                     Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}
@@ -1029,7 +1038,7 @@ export default function SantuarioVTT() {
               <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
                 {FACE_IDS.map((face) => (
                   <button key={face} type="button" onClick={() => setForm({ ...form, avatar: face })} aria-label={`Rosto ${face}`}
-                    className={`flex items-center justify-center rounded-full border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
+                    className={`flex items-center justify-center rounded-2xl border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
                     <Face avatar={face} size={44} />
                   </button>
                 ))}
@@ -1057,7 +1066,7 @@ export default function SantuarioVTT() {
               </select>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3">
-              <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={52} />
+              <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={76} />
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urna da Armadura</div>
                 <div className="truncate text-sm font-extrabold text-white">{form.armorName}</div>
