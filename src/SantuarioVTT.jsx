@@ -59,9 +59,9 @@ function Face({ avatar, size = 46, ring, status }) {
     : FACE_STATUS_IMAGES[status]?.[avatar];
   const src = variant || FACE_IMAGES[avatar];
   if (src) {
-    return <img src={src} alt="" width={size} height={Math.round(size * 1.25)}
+    return <span className="tag-ouro" style={{ borderRadius: Math.max(8, Math.round(size * 0.26)) }}><img src={src} alt="" width={size} height={Math.round(size * 1.6)}
       className="inline-block shrink-0 object-cover align-[-4px]"
-      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 50%', filter: status === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined, boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
+      style={{ width: size, height: Math.round(size * 1.6), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 50%', filter: status === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined, boxShadow: `inset 0 0 0 1px rgba(0,0,0,0.45)` }} /></span>;
   }
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-900/80"
@@ -74,10 +74,10 @@ function ArmorEmblem({ armor, size = 38 }) {
   const a = armor || ALL_ARMORS[0];
   const src = ARMOR_IMAGES[a.name];
   if (src) {
-    return <img src={src} alt={`Armadura de ${a.name}`} width={size} height={Math.round(size * 1.875)}
+    return <span className="tag-ouro tag-ouro-armor" style={{ borderRadius: 14, boxShadow: `0 0 18px ${a.color}88, 0 0 8px rgba(245,158,11,0.55)` }}><img src={src} alt={`Armadura de ${a.name}`} width={size} height={Math.round(size * 1.875)}
       className="urn-box shrink-0 object-cover"
-      style={{ width: size, height: Math.round(size * 1.875), borderRadius: 12, border: '2px solid rgba(252,211,77,0.85)', boxShadow: `0 0 14px ${a.color}66` }}
-      title={`Armadura de ${a.name}`} />;
+      style={{ width: size, height: Math.round(size * 1.875), borderRadius: 10 }}
+      title={`Armadura de ${a.name}`} /></span>;
   }
   return (
     <span className="urn-box shrink-0 inline-flex items-center justify-center relative"

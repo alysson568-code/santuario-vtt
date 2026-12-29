@@ -274,3 +274,29 @@ button:disabled {
   from { transform: scale(1); filter: brightness(1); }
   to { transform: scale(1.03); filter: brightness(1.25); }
 }
+
+/* Moldura ouro ornamental das tags (rosto e armadura) */
+.tag-ouro {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 3px;
+  background: linear-gradient(160deg, #fef3c7 0%, #f59e0b 28%, #92400e 52%, #fbbf24 76%, #78350f 100%);
+  box-shadow: 0 0 12px rgba(245,158,11,0.55), inset 0 1px 0 rgba(255,255,255,0.65), inset 0 -1px 0 rgba(0,0,0,0.5);
+  vertical-align: -4px;
+}
+.tag-ouro > img { display: block; }
+.tag-ouro::before, .tag-ouro::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 9px; height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: radial-gradient(circle at 35% 35%, #fff7ed, #f59e0b 55%, #92400e);
+  border: 1px solid #fef3c7;
+  box-shadow: 0 0 6px rgba(251,191,36,0.9);
+  z-index: 2;
+}
+.tag-ouro::before { top: -4px; }
+.tag-ouro::after { bottom: -4px; }
+.tag-ouro-armor { padding: 4px; }
