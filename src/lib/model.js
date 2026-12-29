@@ -1,0 +1,278 @@
+// Lógica pura do Santuário VTT — Guerra Santa.
+// Sistema extraído do index.html original (legacy-index.html):
+// - Atributos F/H/V/C/A/R, mínimo 1 cada, soma máxima de 40 pontos.
+// - Patente pela soma: <20 Bronze, >=20 Prata, >=30 Ouro.
+// - Armadura exige pontos mínimos (Bronze 10, Prata 20, Ouro 30,
+//   Especiais 28–30 só GM/NPC); ficha nova de jogador só Bronze.
+// - PV 10 / Cosmo 6 / Armadura 6 por padrão (máximos editáveis).
+// - Golpe = 1d6+F, Esquiva = 1d6+H, Defesa = 1d6+A gastando 1 de
+//   Armadura (sem Armadura, Defesa = 1d6 puro).
+// - Técnica i (0..2): custa i+1 de Cosmo, total 1d6+C+(i+2).
+// Sem dependência de React/Firebase: testável com node --test.
+import { ALL_ARMORS, ARMOR_BY_NAME, AVATAR_FACES, SCENES } from './armors.js';
+
+export const SCHEMA_VERSION = 2;
+export const MSG_PAGE_SIZE = 200;
+export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
+export const ATTR_KEYS = ['F', 'H', 'V', 'C', 'A', 'R'];
+export const ATTR_LABELS = { F: 'Força', H: 'Habilidade', V: 'Velocidade', C: 'Cosmo', A: 'Armadura', R: 'Resistência' };
+export const DEFAULT_ATTRS = { F: 2, H: 2, V: 2, C: 2, A: 1, R: 1 };
+export const MAX_POINTS = 40;
+export const SCENE_IDS = SCENES.map((s) => s.id);
+export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
+// Rostos: retratos c1..c20 (src/lib/faceImages.js); emojis do original
+// continuam aceitos para fichas/mensagens legadas.
+export const FACE_IDS = Array.from({ length: 20 }, (_, i) => `c${i + 1}`);
+export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
+export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
+export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];
+export const ALLOWED_MSG_COLORS = [...new Set([...COLORS, ...ALL_ARMORS.map((a) => a.color), '#f5d487'])];
+export const MSG_KINDS = ['chat', 'roll', 'spell', 'crit', 'zero', 'ko', 'dead', 'revive', 'armor', 'narrate', 'system', 'clear'];
+
+export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+export function randomInt(max, randomValues) {
+  if (!Number.isInteger(max) || max <= 0) throw new RangeError('max inválido');
+  const fill = randomValues || ((arr) => {
+    if (globalThis.crypto?.getRandomValues) return globalThis.crypto.getRandomValues(arr);
+    for (let i = 0; i < arr.length; i += 1) arr[i] = Math.floor(Math.random() * 4294967296);
+    return arr;
+  });
+  const limit = Math.floor(4294967296 / max) * max;
+  const buf = new Uint32Array(1);
+  let value;
+  do { fill(buf); value = buf[0] >>> 0; } while (value >= limit);
+  return value % max;
+}
+export const d6 = (randomValues) => randomInt(6, randomValues) + 1;
+export const pick = (arr, randomValues) => arr[randomInt(arr.length, randomValues)];
+export function uid(prefix, randomValues) {
+  const rand = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(36, randomValues)]).join('');
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function generateRoomCode(randomValues) {
+  const chars = Array.from({ length: 12 }, () => ROOM_ALPHABET[randomInt(ROOM_ALPHABET.length, randomValues)]);
+  return `${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}`;
+}
+export function normalizeRoomCode(raw) {
+  const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, LIMITS.roomCodeMax);
+  return clean.length >= LIMITS.roomCodeMin ? clean : '';
+}
+export function isPredictableRoomCode(code) {
+  const c = String(code || '').toUpperCase();
+  if (c.length < 10) return true;
+  if (/^(SANT|SALA|MESA|RPG|TESTE|DEMO)/.test(c)) return true;
+  if (/^\d+$/.test(c.replace(/-/g, ''))) return true;
+  return false;
+}
+export function toArray(v) {
+  if (Array.isArray(v)) return v.filter(Boolean);
+  if (v && typeof v === 'object') return Object.values(v).filter(Boolean);
+  return [];
+}
+
+export const totalStats = (attrs) => ATTR_KEYS.reduce((s, k) => s + (Number(attrs?.[k]) || 0), 0);
+export function tierForPoints(pts) {
+  if (pts >= 30) return 'Ouro';
+  if (pts >= 20) return 'Prata';
+  return 'Bronze';
+}
+export function normalizeAttrs(attrs) {
+  const out = {};
+  ATTR_KEYS.forEach((k) => {
+    const v = attrs?.[k];
+    out[k] = clamp(Math.trunc(v === undefined || v === null ? DEFAULT_ATTRS[k] : Number(v) || 0), 0, LIMITS.attr);
+  });
+  return out;
+}
+// Armaduras que a ficha pode escolher (regras do original):
+// ficha nova de jogador só Bronze; edição exige pontos >= minPts;
+// Especiais só com GM + desbloqueio; armadura já vestida por outro some.
+export function allowedArmors({ pts = 10, isNew = false, isGM = false, unlockSpecials = false, taken = new Set(), current = '' } = {}) {
+  return ALL_ARMORS.filter((a) => {
+    if (a.name === current) return true;
+    if (taken.has(a.name)) return false;
+    if (a.specialOnly && !(isGM && unlockSpecials)) return false;
+    if (isNew && !isGM) return a.tier === 'Bronze' && !a.specialOnly;
+    if (isGM && unlockSpecials) return true;
+    return pts >= a.minPts;
+  });
+}
+// Rolagem de ação do original. Retorna {die,total,armorSpent} ou
+// {blocked:'zero'} se o atributo estiver zerado (melhoria do Grimório:
+// no original o mínimo era 1, então só acontece se o GM zerar).
+export function rollAction(char, type, die) {
+  const attrs = normalizeAttrs(char?.attrs);
+  const key = { attack: 'F', defense: 'A', dodge: 'H' }[type];
+  if (!key) throw new RangeError('ação inválida');
+  if (attrs[key] <= 0 && !(type === 'defense' && Number(char?.armorHp) > 0)) return { blocked: 'zero', key };
+  const armorSpent = type === 'defense' && Number(char?.armorHp) > 0 ? 1 : 0;
+  const bonus = type === 'defense' && !armorSpent ? 0 : attrs[key];
+  return { die, total: die + bonus, armorSpent, key };
+}
+export function techniqueCost(index) { return index + 1; }
+export function rollTechnique(char, index, die) {
+  const cost = techniqueCost(index);
+  if (Number(char?.cosmo ?? 0) < cost) return { blocked: 'cosmo', cost };
+  const attrs = normalizeAttrs(char?.attrs);
+  return { die, cost, total: die + attrs.C + cost + 1 };
+}
+
+export function normalizeChar(c, idx = 0) {
+  const attrs = normalizeAttrs(c?.attrs || c?.stats);
+  const armor = ARMOR_BY_NAME[c?.armorName] || ALL_ARMORS[0];
+  const isNpc = Boolean(c?.isNpc);
+  const hpMax = clamp(Math.trunc(Number(c?.hpMax ?? c?.maxHp) || 10), 1, LIMITS.statMax);
+  const cosmoMax = clamp(Math.trunc(Number(c?.cosmoMax ?? c?.maxCosmo) || 6), 0, LIMITS.statMax);
+  const armorMax = clamp(Math.trunc(Number(c?.armorMax) || 6), 0, LIMITS.statMax);
+  const specialsIn = Array.isArray(c?.specials) ? c.specials : armor.specials;
+  return {
+    id: String(c?.id || `c_${idx}`).slice(0, 64),
+    name: String(c?.name || 'Cavaleiro').trim().slice(0, LIMITS.name) || 'Cavaleiro',
+    avatar: ALLOWED_AVATARS.includes(c?.avatar) ? c.avatar : AVATAR_FACES.includes(c?.face) ? c.face : AVATAR_FACES[0],
+    armorName: armor.name,
+    color: ALLOWED_MSG_COLORS.includes(c?.color) ? c.color : armor.color,
+    isNpc,
+    ownerId: c?.ownerId ? String(c.ownerId).slice(0, 64) : null,
+    ownerUid: c?.ownerUid ? String(c.ownerUid).slice(0, 64) : null,
+    randomUsed: Boolean(c?.randomUsed),
+    attrs,
+    hp: clamp(Math.trunc(Number(c?.hp ?? hpMax)), -1, hpMax),
+    hpMax,
+    cosmo: clamp(Math.trunc(Number(c?.cosmo ?? cosmoMax)), 0, cosmoMax),
+    cosmoMax,
+    armorHp: clamp(Math.trunc(Number(c?.armorHp ?? armorMax)), 0, armorMax),
+    armorMax,
+    specials: [0, 1, 2].map((i) => String(specialsIn?.[i] || armor.specials[i] || `Golpe Especial ${i + 1}`).slice(0, 60)),
+  };
+}
+export function serializeChar(c) {
+  const n = normalizeChar(c);
+  const out = {
+    id: n.id, name: n.name, avatar: n.avatar, armorName: n.armorName, color: n.color,
+    isNpc: n.isNpc, randomUsed: n.randomUsed, attrs: n.attrs,
+    hp: n.hp, hpMax: n.hpMax, cosmo: n.cosmo, cosmoMax: n.cosmoMax,
+    armorHp: n.armorHp, armorMax: n.armorMax, specials: n.specials,
+  };
+  if (n.ownerId) out.ownerId = n.ownerId;
+  if (n.ownerUid) out.ownerUid = n.ownerUid;
+  return out;
+}
+export function validateChar(c) {
+  const errors = [];
+  const n = c || {};
+  if (!n.id || String(n.id).length > 64) errors.push('id');
+  if (!n.name || String(n.name).trim().length < 1 || String(n.name).length > LIMITS.name) errors.push('name');
+  if (!ALLOWED_AVATARS.includes(n.avatar)) errors.push('avatar');
+  if (!ARMOR_NAMES.includes(n.armorName)) errors.push('armorName');
+  if (!ALLOWED_MSG_COLORS.includes(n.color)) errors.push('color');
+  ATTR_KEYS.forEach((k) => {
+    const v = n.attrs?.[k];
+    if (!Number.isInteger(v) || v < 0 || v > LIMITS.attr) errors.push(`attrs.${k}`);
+  });
+  if (totalStats(n.attrs) > MAX_POINTS && !n.isNpc) errors.push('points>40');
+  const stat = (key, min) => { if (!Number.isInteger(n[key]) || n[key] < min || n[key] > LIMITS.statMax) errors.push(key); };
+  stat('hp', -1); stat('hpMax', 1); stat('cosmo', 0); stat('cosmoMax', 0); stat('armorHp', 0); stat('armorMax', 0);
+  if (n.hp > n.hpMax) errors.push('hp>hpMax');
+  if (n.cosmo > n.cosmoMax) errors.push('cosmo>cosmoMax');
+  if (n.armorHp > n.armorMax) errors.push('armorHp>armorMax');
+  if (!Array.isArray(n.specials) || n.specials.length !== 3 || n.specials.some((s) => typeof s !== 'string' || !s || s.length > 60)) errors.push('specials');
+  return errors;
+}
+export function mergeCharacters(legacyChars, charactersMap, deletedMap) {
+  const byId = new Map();
+  toArray(legacyChars).forEach((c, i) => { const n = normalizeChar(c, i); byId.set(n.id, n); });
+  if (charactersMap && typeof charactersMap === 'object') {
+    Object.entries(charactersMap).forEach(([id, c]) => {
+      if (!c || typeof c !== 'object') return;
+      byId.set(id, normalizeChar({ ...c, id }, byId.size));
+    });
+  }
+  if (deletedMap && typeof deletedMap === 'object') Object.keys(deletedMap).forEach((id) => byId.delete(id));
+  return [...byId.values()];
+}
+export function normalizeMsg(m, idx = 0) {
+  const author = String(m?.author || m?.sender || 'Narrador').slice(0, LIMITS.author);
+  const text = String(m?.text || '').slice(0, LIMITS.message);
+  let kind = MSG_KINDS.includes(m?.kind) ? m.kind : null;
+  if (!kind) {
+    if (m?.narration || /narrador/i.test(author)) kind = 'narrate';
+    else if (m?.system) kind = 'system';
+    else if (/PONTOS/.test(text)) kind = 'roll';
+    else kind = 'chat';
+  }
+  const createdAt = Number(m?.createdAt) || 0;
+  return {
+    id: String(m?.id || `m_${idx}`).slice(0, 64),
+    author,
+    avatar: ALLOWED_AVATARS.includes(m?.avatar) ? m.avatar : ALLOWED_AVATARS.includes(m?.face) ? m.face : kind === 'narrate' ? '📜' : AVATAR_FACES[0],
+    hpText: String(m?.hpText || (m?.hp !== undefined ? `PV ${m.hp}/${m.maxHp}` : 'PV -')).slice(0, 24),
+    rank: String(m?.rank || m?.armorName || '').slice(0, 40),
+    isNpc: Boolean(m?.isNpc),
+    color: ALLOWED_MSG_COLORS.includes(m?.color) ? m.color : '#f5d487',
+    ownerId: m?.ownerId ? String(m.ownerId).slice(0, 64) : null,
+    authorUid: m?.authorUid ? String(m.authorUid).slice(0, 64) : null,
+    charId: m?.charId ? String(m.charId).slice(0, 64) : null,
+    kind, text,
+    time: String(m?.time || '').slice(0, 10),
+    ts: Number(m?.ts) || createdAt || 0,
+    createdAt,
+  };
+}
+export function serializeMsg(m) {
+  const n = normalizeMsg(m);
+  const out = {
+    id: n.id, author: n.author, avatar: n.avatar, hpText: n.hpText, rank: n.rank,
+    isNpc: n.isNpc, color: n.color, kind: n.kind, text: n.text, time: n.time, ts: n.ts,
+  };
+  if (n.ownerId) out.ownerId = n.ownerId;
+  if (n.authorUid) out.authorUid = n.authorUid;
+  if (n.charId) out.charId = n.charId;
+  if (n.createdAt) out.createdAt = n.createdAt;
+  return out;
+}
+export function validateMsg(m) {
+  const errors = [];
+  const n = m || {};
+  if (!n.id || String(n.id).length > 64) errors.push('id');
+  if (!n.author || String(n.author).length > LIMITS.author) errors.push('author');
+  if (!n.text || String(n.text).length > LIMITS.message) errors.push('text');
+  if (!MSG_KINDS.includes(n.kind)) errors.push('kind');
+  if (!ALLOWED_AVATARS.includes(n.avatar)) errors.push('avatar');
+  if (!ALLOWED_MSG_COLORS.includes(n.color)) errors.push('color');
+  if (String(n.hpText || '').length > 24) errors.push('hpText');
+  if (String(n.rank || '').length > 40) errors.push('rank');
+  if (String(n.time || '').length > 10) errors.push('time');
+  return errors;
+}
+const msgSortKey = (m) => m.createdAt || m.ts || 0;
+export function mergeMessages(legacyMsgs, messagesMapOrArray, { includeCleared = false } = {}) {
+  const legacy = toArray(legacyMsgs).map((m, i) => normalizeMsg(m, i));
+  const fresh = toArray(messagesMapOrArray).map((m, i) => normalizeMsg(m, i))
+    .sort((a, b) => msgSortKey(a) - msgSortKey(b) || a.id.localeCompare(b.id));
+  const seen = new Set();
+  const merged = [];
+  [...legacy, ...fresh].forEach((m) => { if (!seen.has(m.id)) { seen.add(m.id); merged.push(m); } });
+  if (includeCleared) return merged;
+  let clearIdx = -1;
+  merged.forEach((m, i) => { if (m.kind === 'clear') clearIdx = i; });
+  if (clearIdx === -1) return merged;
+  return [{ ...merged[clearIdx], kind: 'narrate' }, ...merged.slice(clearIdx + 1).filter((m) => m.kind !== 'clear')];
+}
+export function isOwnChar(char, { uid: authUid, playerId } = {}) {
+  if (!char || char.isNpc) return false;
+  if (authUid && (char.ownerUid === authUid || char.ownerId === authUid)) return true;
+  return Boolean(playerId && char.ownerId === playerId);
+}
+// Status de vida: escada do Grimório sobre o original (0 Desmaiado, -1 Morto).
+export function charStatus(hp, hpMax) {
+  const max = Math.max(1, Number(hpMax) || 1);
+  const cur = Number(hp) || 0;
+  if (cur <= -1) return { id: 'morto', label: 'Morto', icon: '☠️', color: '#94a3b8', level: 4 };
+  if (cur === 0) return { id: 'desmaiado', label: 'Desmaiado', icon: '😵', color: '#fb923c', level: 3 };
+  const pct = cur / max;
+  if (pct <= 0.2) return { id: 'sangrando', label: 'Sangrando', icon: '🩸', color: '#ef4444', level: 2 };
+  if (pct <= 0.5) return { id: 'machucado', label: 'Machucado', icon: '🤕', color: '#f59e0b', level: 1 };
+  return { id: 'saudavel', label: 'Saudável', icon: '💚', color: '#22c55e', level: 0 };
+}

@@ -1,0 +1,617 @@
+// Dados extraídos fielmente do index.html original (legacy-index.html).
+export const ARMOR_GROUPS = [
+  {
+    "label": "Bronze",
+    "tier": "Bronze",
+    "minPts": 10,
+    "items": [
+      {
+        "name": "Pégaso",
+        "icon": "🪽",
+        "color": "#38bdf8",
+        "minPts": 10,
+        "myth": "Corcel alado que levou Belerofonte aos céus.",
+        "specials": [
+          "Meteoro de Pégaso",
+          "Turbilhão de Pégaso",
+          "Cometa de Pégaso"
+        ]
+      },
+      {
+        "name": "Dragão",
+        "icon": "🐲",
+        "color": "#22c55e",
+        "minPts": 10,
+        "myth": "Guardião ancestral de força e resistência.",
+        "specials": [
+          "Cólera do Dragão",
+          "Dragão Voador",
+          "Cólera dos Cem Dragões"
+        ]
+      },
+      {
+        "name": "Cisne",
+        "icon": "🦢",
+        "color": "#e2e8f0",
+        "minPts": 10,
+        "myth": "Ave serena ligada às águas geladas do norte.",
+        "specials": [
+          "Pó de Diamante",
+          "Trovão Aurora",
+          "Execução Aurora"
+        ]
+      },
+      {
+        "name": "Andrômeda",
+        "icon": "⛓️",
+        "color": "#f472b6",
+        "minPts": 10,
+        "myth": "Princesa acorrentada salva pela coragem.",
+        "specials": [
+          "Corrente de Andrômeda",
+          "Defesa Circular",
+          "Tempestade Nebulosa"
+        ]
+      },
+      {
+        "name": "Fênix",
+        "icon": "🪶",
+        "color": "#f97316",
+        "minPts": 10,
+        "myth": "Ave imortal que renasce das próprias cinzas.",
+        "specials": [
+          "Golpe Fantasma de Fênix",
+          "Ave Fênix",
+          "Asas da Fênix"
+        ]
+      },
+      {
+        "name": "Unicórnio",
+        "icon": "🦄",
+        "color": "#c084fc",
+        "minPts": 10,
+        "myth": "Criatura pura de investida veloz.",
+        "specials": [
+          "Galope do Unicórnio",
+          "Chute do Unicórnio",
+          "Impacto de Unicórnio"
+        ]
+      },
+      {
+        "name": "Hidra",
+        "icon": "🐍",
+        "color": "#84cc16",
+        "minPts": 10,
+        "myth": "Serpente venenosa de múltiplas cabeças.",
+        "specials": [
+          "Garras Venenosas",
+          "Bote da Hidra",
+          "Fúria da Hidra"
+        ]
+      },
+      {
+        "name": "Lobo",
+        "icon": "🐺",
+        "color": "#94a3b8",
+        "minPts": 10,
+        "myth": "Caçador implacável da matilha.",
+        "specials": [
+          "Uivo do Lobo",
+          "Garras do Lobo",
+          "Ataque em Matilha"
+        ]
+      },
+      {
+        "name": "Urso",
+        "icon": "🐻‍❄️",
+        "color": "#cbd5e1",
+        "minPts": 10,
+        "myth": "Fera colossal das neves eternas.",
+        "specials": [
+          "Abraço do Urso",
+          "Esmagamento do Urso",
+          "Fúria de Ursa Maior"
+        ]
+      },
+      {
+        "name": "Leão Menor",
+        "icon": "🦁",
+        "color": "#fbbf24",
+        "minPts": 10,
+        "myth": "Jovem felino de orgulho indomável.",
+        "specials": [
+          "Bombardeio do Leão",
+          "Garras de Fogo",
+          "Rugido Flamejante"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Prata",
+    "tier": "Prata",
+    "minPts": 20,
+    "items": [
+      {
+        "name": "Águia",
+        "icon": "🦅",
+        "color": "#60a5fa",
+        "minPts": 20,
+        "myth": "Olhos aguçados que vigiam o Santuário.",
+        "specials": [
+          "Meteoro de Águia",
+          "Lampejo da Águia",
+          "Punho Vazio"
+        ]
+      },
+      {
+        "name": "Cobra",
+        "icon": "🐍",
+        "color": "#4ade80",
+        "minPts": 20,
+        "myth": "Golpe silencioso e letal.",
+        "specials": [
+          "Veneno da Cobra",
+          "Garras de Trovão",
+          "Estrangulamento da Serpente"
+        ]
+      },
+      {
+        "name": "Lagarto",
+        "icon": "🦎",
+        "color": "#2dd4bf",
+        "minPts": 20,
+        "myth": "Réptil ágil de sangue frio.",
+        "specials": [
+          "Cortina de Ar",
+          "Furacão das Trevas",
+          "Tormenta das Trevas"
+        ]
+      },
+      {
+        "name": "Flecha",
+        "icon": "🏹",
+        "color": "#facc15",
+        "minPts": 20,
+        "myth": "Projétil que corta os céus sem errar.",
+        "specials": [
+          "Flecha Fantasma",
+          "Chuva de Flechas",
+          "Flecha Dourada"
+        ]
+      },
+      {
+        "name": "Perseu",
+        "icon": "🗿",
+        "color": "#a78bfa",
+        "minPts": 20,
+        "myth": "Herói portador do olhar de pedra.",
+        "specials": [
+          "Górgona Demoníaca",
+          "Raio de Górgona",
+          "Escudo da Medusa"
+        ]
+      },
+      {
+        "name": "Cetus",
+        "icon": "🐋",
+        "color": "#0ea5e9",
+        "minPts": 20,
+        "myth": "Leviatã dos mares profundos.",
+        "specials": [
+          "Investida de Cetus",
+          "Jato Explosivo",
+          "Força dos Mares"
+        ]
+      },
+      {
+        "name": "Centauro",
+        "icon": "🔥",
+        "color": "#fb923c",
+        "minPts": 20,
+        "myth": "Sábio guerreiro metade homem, metade fera.",
+        "specials": [
+          "Chute do Centauro",
+          "Rajada de Fogo",
+          "Turbilhão de Fogo"
+        ]
+      },
+      {
+        "name": "Cães de Caça",
+        "icon": "🐾",
+        "color": "#cbd5e1",
+        "minPts": 20,
+        "myth": "Rastreadores incansáveis de Órion.",
+        "specials": [
+          "Leitura Mental",
+          "Garras da Matilha",
+          "Fantasmas de Caça"
+        ]
+      },
+      {
+        "name": "Corvo",
+        "icon": "🐦‍⬛",
+        "color": "#94a3b8",
+        "minPts": 20,
+        "myth": "Mensageiro sombrio dos presságios.",
+        "specials": [
+          "Bando de Corvos",
+          "Pluma Negra",
+          "Eixo de Asa Negra"
+        ]
+      },
+      {
+        "name": "Cérbero",
+        "icon": "🐺",
+        "color": "#ef4444",
+        "minPts": 20,
+        "myth": "Cão de guarda dos portões inferiores.",
+        "specials": [
+          "Corrente Infernal",
+          "Maça Infernal",
+          "Rugido de Cérbero"
+        ]
+      },
+      {
+        "name": "Auriga",
+        "icon": "📀",
+        "color": "#fde047",
+        "minPts": 20,
+        "myth": "Cocheiro celestial de rédeas de ouro.",
+        "specials": [
+          "Disco Cortante",
+          "Ataque de Discos",
+          "Discos Fantasmas"
+        ]
+      },
+      {
+        "name": "Cão Maior",
+        "icon": "🐺",
+        "color": "#38bdf8",
+        "minPts": 20,
+        "myth": "Estrela mais brilhante do firmamento.",
+        "specials": [
+          "Presas do Cão Maior",
+          "Montanha Esmagadora",
+          "Impacto Sirius"
+        ]
+      },
+      {
+        "name": "Hércules",
+        "icon": "🧔🏻‍♂️",
+        "color": "#f59e0b",
+        "minPts": 20,
+        "myth": "Força hercúlea forjada nos doze trabalhos.",
+        "specials": [
+          "Força Titânica",
+          "Cornéforos",
+          "Poder de Hércules"
+        ]
+      },
+      {
+        "name": "Escudo",
+        "icon": "🛡️",
+        "color": "#34d399",
+        "minPts": 20,
+        "myth": "Bastião intransponível de defesa.",
+        "specials": [
+          "Defensiva de Aço",
+          "Escudo Rotatório",
+          "Barreira Sagrada"
+        ]
+      },
+      {
+        "name": "Lira",
+        "icon": "🎼",
+        "color": "#e879f9",
+        "minPts": 20,
+        "myth": "Melodia capaz de abalar almas.",
+        "specials": [
+          "Acorde Noturno",
+          "Acorde Perfeito",
+          "Serenata da Morte"
+        ]
+      },
+      {
+        "name": "Órion",
+        "icon": "🧔🏻",
+        "color": "#818cf8",
+        "minPts": 20,
+        "myth": "Caçador eterno entre as estrelas.",
+        "specials": [
+          "Golpe do Caçador",
+          "Estrela de Órion",
+          "Meteoro de Órion"
+        ]
+      },
+      {
+        "name": "Crux",
+        "icon": "☦️",
+        "color": "#f8fafc",
+        "minPts": 20,
+        "myth": "Cruz do sul que guia navegantes.",
+        "specials": [
+          "Vento do Sul",
+          "Raio do Sul",
+          "Cruz Estelar"
+        ]
+      },
+      {
+        "name": "Taça",
+        "icon": "🍷",
+        "color": "#fb7185",
+        "minPts": 20,
+        "myth": "Cálice que renova o vigor.",
+        "specials": [
+          "Reflexo da Água",
+          "Lágrima Curativa",
+          "Espelho do Destino"
+        ]
+      },
+      {
+        "name": "Cefeu",
+        "icon": "⛓️",
+        "color": "#c084fc",
+        "minPts": 20,
+        "myth": "Rei soberano das constelações boreais.",
+        "specials": [
+          "Corrente de Cefeu",
+          "Corrente Nebular",
+          "Tempestade Real"
+        ]
+      },
+      {
+        "name": "Altar",
+        "icon": "⛩️",
+        "color": "#f59e0b",
+        "minPts": 20,
+        "myth": "Santuário de juramentos e sacrifício.",
+        "specials": [
+          "Onda do Altar",
+          "Chamas do Altar",
+          "Marcha dos Espíritos"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Ouro",
+    "tier": "Ouro",
+    "minPts": 30,
+    "items": [
+      {
+        "name": "Áries",
+        "icon": "♈",
+        "color": "#facc15",
+        "minPts": 30,
+        "myth": "Guardião da primeira casa e mestre da restauração.",
+        "specials": [
+          "Extinção Estelar",
+          "Revolução Estelar",
+          "Cristal Wall"
+        ]
+      },
+      {
+        "name": "Touro",
+        "icon": "♉",
+        "color": "#eab308",
+        "minPts": 30,
+        "myth": "Muralha inabalável da segunda casa.",
+        "specials": [
+          "Grande Chifre",
+          "Titan's Nova"
+        ]
+      },
+      {
+        "name": "Gêmeos",
+        "icon": "♊",
+        "color": "#fde047",
+        "minPts": 30,
+        "myth": "Luz e trevas em equilíbrio na terceira casa.",
+        "specials": [
+          "Outra Dimensão",
+          "Satélite de Trevas",
+          "Explosão Galáctica"
+        ]
+      },
+      {
+        "name": "Câncer",
+        "icon": "♋",
+        "color": "#fbbf24",
+        "minPts": 30,
+        "myth": "Senhor das almas na quarta casa.",
+        "specials": [
+          "Ondas do Inferno",
+          "Acúmulo de Almas"
+        ]
+      },
+      {
+        "name": "Leão",
+        "icon": "♌",
+        "color": "#f59e0b",
+        "minPts": 30,
+        "myth": "Rugido dourado da quinta casa.",
+        "specials": [
+          "Relâmpago de Plasma",
+          "Cápsula do Poder"
+        ]
+      },
+      {
+        "name": "Virgem",
+        "icon": "♍",
+        "color": "#fef08a",
+        "minPts": 30,
+        "myth": "O mais próximo de Deus na sexta casa.",
+        "specials": [
+          "Tesouro do Céu",
+          "Invocação dos Espíritos"
+        ]
+      },
+      {
+        "name": "Libra",
+        "icon": "♎",
+        "color": "#eab308",
+        "minPts": 30,
+        "myth": "Balança da justiça e arsenal dos doze signos.",
+        "specials": [
+          "Cólera dos Cem Dragões"
+        ]
+      },
+      {
+        "name": "Escorpião",
+        "icon": "♏",
+        "color": "#f97316",
+        "minPts": 30,
+        "myth": "Ferrão carmesim da oitava casa.",
+        "specials": [
+          "Agulha Escarlate",
+          "Restrição"
+        ]
+      },
+      {
+        "name": "Sagitário",
+        "icon": "♐",
+        "color": "#fcd34d",
+        "minPts": 30,
+        "myth": "Flecha da esperança na nona casa.",
+        "specials": [
+          "Trovão Atômico"
+        ]
+      },
+      {
+        "name": "Capricórnio",
+        "icon": "♑",
+        "color": "#fde68a",
+        "minPts": 30,
+        "myth": "Lâmina sagrada da décima casa.",
+        "specials": [
+          "Excalibur",
+          "Pedra Saltitante"
+        ]
+      },
+      {
+        "name": "Aquário",
+        "icon": "♒",
+        "color": "#38bdf8",
+        "minPts": 30,
+        "myth": "Zero absoluto da décima primeira casa.",
+        "specials": [
+          "Execução Aurora",
+          "Pó de Diamante"
+        ]
+      },
+      {
+        "name": "Peixes",
+        "icon": "♓",
+        "color": "#f472b6",
+        "minPts": 30,
+        "myth": "Beleza mortal entre rosas na décima segunda casa.",
+        "specials": [
+          "Rosas Diabólicas Reais",
+          "Rosa Sangrenta",
+          "Espinhos Carmesins"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Especiais (GM/NPC)",
+    "tier": "Especial",
+    "minPts": 28,
+    "specialOnly": true,
+    "items": [
+      {
+        "name": "Belerofonte",
+        "icon": "🐴",
+        "color": "#64748b",
+        "minPts": 28,
+        "myth": "Sombra do corcel negro.",
+        "specials": [
+          "Meteoro Negro",
+          "Carga Sombria",
+          "Abismo Negro"
+        ]
+      },
+      {
+        "name": "Dubhe Alfa",
+        "icon": "🐉",
+        "color": "#38bdf8",
+        "minPts": 30,
+        "myth": "Estrela principal da Ursa Maior.",
+        "specials": [
+          "Trovão de Odin",
+          "Garra do Dragão",
+          "Fúria Polar"
+        ]
+      },
+      {
+        "name": "Dragão Marinho",
+        "icon": "🐲",
+        "color": "#06b6d4",
+        "minPts": 30,
+        "myth": "Abismo traiçoeiro dos sete mares.",
+        "specials": [
+          "Triângulo de Ouro",
+          "Corrente do Abismo",
+          "Maré Sombria"
+        ]
+      },
+      {
+        "name": "Wyvern",
+        "icon": "🐉",
+        "color": "#7e22ce",
+        "minPts": 30,
+        "myth": "Juiz implacável de Hades.",
+        "specials": [
+          "Greatest Caution",
+          "Voo do Submundo",
+          "Sentença"
+        ]
+      }
+    ]
+  }
+];
+export const ALL_ARMORS = ARMOR_GROUPS.flatMap((g)=>g.items.map((item)=>({...item,tier:g.tier,minPts:item.minPts??g.minPts,specialOnly:Boolean(g.specialOnly)})));
+export const ARMOR_BY_NAME = Object.fromEntries(ALL_ARMORS.map((a)=>[a.name,a]));
+export const AVATAR_FACES = ["🧑","🧑🏻","🧑🏼","🧑🏽","🧑🏿","🧔🏻","🧔🏻‍♂️","🧔🏼","🧔🏼‍♀️","🧔🏾‍♀️","👩","👩🏻","👩🏼","👩🏾","👩🏿","👴🏻","👴🏼","👴🏾","👨🏻","💀"];
+export const RANDOM_NAMES = ["Seiya","Shiryu","Hyoga","Shun","Ikki","Mu","Aldebaran","Saga","Máscara da Morte","Aiolia","Shaka","Dohko","Milo","Aiolos","Shura","Camus","Afrodite","Marin","Shaina","Orfeu"];
+export const SCENES = [{"id":"santuario","label":"Santuário"},{"id":"vulcao","label":"Vulcão"},{"id":"asgard","label":"Asgard"},{"id":"poseidon","label":"Poseidon"},{"id":"hades","label":"Hades"},{"id":"doze-casas","label":"Doze Casas"}];
+export const ACTION_PHRASES = {
+  "attack": [
+    "A energia estelar envolve o punho no instante do avanço.",
+    "Um avanço seco e preciso busca romper a guarda rival.",
+    "O golpe corta o vento com a fúria de quem não recua."
+  ],
+  "defense": [
+    "A armadura absorve o choque e sustenta a linha de frente.",
+    "Um muro de cosmo se ergue para conter o impacto.",
+    "O corpo cede um palmo, mas a postura permanece firme."
+  ],
+  "dodge": [
+    "O cavaleiro desaparece num borrão e escapa da rota.",
+    "Um passo lateral calculado deixa o golpe passar vazio.",
+    "A leveza do cosmo tira o guerreiro da linha de fogo."
+  ],
+  "special": [
+    "O cosmo atinge o ápice e rasga o cenário em luz.",
+    "Uma tempestade estelar é liberada sem reservas.",
+    "A constelação desperta em fúria absoluta."
+  ]
+};
+export const LIFE_PHRASES = {
+  "fainted": [
+    "O cosmo se apaga num instante e os joelhos cedem sobre a pedra fria.",
+    "Sem forças para sustentar a postura, o corpo tomba antes do próximo impacto.",
+    "A visão escurece, mas o fôlego ainda resiste à beira do abismo."
+  ],
+  "dead": [
+    "O silêncio toma o campo de batalha quando o último fio de cosmo se extingue.",
+    "Nem mesmo as estrelas conseguem reter o que foi reivindicado pela guerra.",
+    "A armadura pesa como túmulo sobre um guerreiro que não responderá mais."
+  ],
+  "revived": [
+    "Uma centelha dourada rasga a escuridão e o coração volta a pulsar.",
+    "Contra todas as probabilidades, o cosmo reacende e ergue o guerreiro de pé.",
+    "A vontade de proteger o que é sagrado arranca o corpo de volta à luta."
+  ]
+};

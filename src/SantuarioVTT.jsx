@@ -1,0 +1,1121 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getDatabase, limitToLast, onDisconnect, onValue, orderByChild, query,
+  ref, runTransaction, serverTimestamp, set, update,
+} from 'firebase/database';
+import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import {
+  Crown, Dices, Heart, Plus, ScrollText, Send, Share2, Shield, Sparkles,
+  Trash2, Users, Wifi, X,
+} from 'lucide-react';
+import { FIREBASE_CONFIG } from './lib/firebaseConfig.js';
+import {
+  ACTION_PHRASES, ALL_ARMORS, ARMOR_BY_NAME, ARMOR_GROUPS,
+  LIFE_PHRASES, RANDOM_NAMES, SCENES,
+} from './lib/armors.js';
+import {
+  ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, LIMITS, MAX_POINTS,
+  MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
+  generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
+  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
+  rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
+  totalStats, uid, validateChar, validateMsg,
+} from './lib/model.js';
+import { SCENE_IMAGES } from './lib/sceneImages.js';
+import { FACE_IMAGES } from './lib/faceImages.js';
+import { DICE_IMAGE } from './lib/diceImage.js';
+import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
+
+const nowT = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const bubbleStyle = (color) => {
+  const c = /^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#f59e0b';
+  return {
+    background: `linear-gradient(135deg, ${c}3d, rgba(5,12,36,0.66) 72%)`,
+    borderColor: `${c}b3`,
+    boxShadow: `0 4px 16px rgba(0,0,0,0.35), 0 0 12px ${c}40, inset 0 1px 0 rgba(255,255,255,0.14)`,
+    '--bubble-color': c,
+  };
+};
+function StatusBadge({ char, always = false }) {
+  const st = charStatus(char.hp, char.hpMax);
+  if (!always && st.level === 0) return null;
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${st.level >= 2 ? 'animate-pulse' : ''}`}
+      style={{ color: st.color, borderColor: `${st.color}88`, background: `${st.color}22` }}>
+      {st.icon} {st.label}
+    </span>
+  );
+}
+function Face({ avatar, size = 46, ring }) {
+  const src = FACE_IMAGES[avatar];
+  if (src) {
+    return <img src={src} alt="" width={size} height={size}
+      className="inline-block shrink-0 rounded-full object-cover align-[-4px]"
+      style={{ width: size, height: size, boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
+  }
+  return (
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-900/80"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.58), boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.45)` }}>
+      {avatar}
+    </span>
+  );
+}
+function ArmorEmblem({ armor, size = 38 }) {
+  const a = armor || ALL_ARMORS[0];
+  return (
+    <span className="urn-box shrink-0 inline-flex items-center justify-center relative"
+      style={{ width: size, height: size, borderRadius: 10, border: `2px solid ${a.color}`, fontSize: Math.round(size * 0.52) }}
+      title={`Armadura de ${a.name}`}>
+      <span>{a.icon}</span>
+    </span>
+  );
+}
+const tierBadge = (tier) => tier === 'Ouro'
+  ? 'bg-yellow-400/20 border-yellow-300/80 text-yellow-200'
+  : tier === 'Prata' ? 'bg-slate-300/20 border-slate-200/60 text-slate-100'
+  : tier === 'Especial' ? 'bg-purple-500/25 border-purple-400/70 text-purple-200'
+  : 'bg-amber-950/80 border-amber-600/60 text-amber-300';
+
+// Paletas e templo do original (sceneBackdropHTML), em React.
+const PALETTES = {
+  santuario: { skyTop: '#173ea8', skyMid: '#1d4ed8', skyBot: '#2563eb', hill1: '#1e3a8a', hill2: '#1d4ed8', pillar: '#cbd5e1', pillarDark: '#64748b', trim: '#eab308', roof: '#e2e8f0', accent: '#fde68a' },
+  vulcao: { skyTop: '#2a0508', skyMid: '#7f1d1d', skyBot: '#b91c1c', hill1: '#450a0a', hill2: '#7f1d1d', pillar: '#57534e', pillarDark: '#1c1917', trim: '#f97316', roof: '#44403c', accent: '#fdba74' },
+  asgard: { skyTop: '#082f49', skyMid: '#0369a1', skyBot: '#38bdf8', hill1: '#0f172a', hill2: '#1e293b', pillar: '#e2e8f0', pillarDark: '#64748b', trim: '#7dd3fc', roof: '#f1f5f9', accent: '#e0f2fe' },
+  poseidon: { skyTop: '#042f2e', skyMid: '#0f766e', skyBot: '#0284c7', hill1: '#083344', hill2: '#164e63', pillar: '#99f6e4', pillarDark: '#0f766e', trim: '#facc15', roof: '#5eead4', accent: '#fef08a' },
+  'doze-casas': { skyTop: '#1e1b4b', skyMid: '#92400e', skyBot: '#b45309', hill1: '#451a03', hill2: '#78350f', pillar: '#fde68a', pillarDark: '#92400e', trim: '#facc15', roof: '#fef3c7', accent: '#fde68a' },
+  hades: { skyTop: '#09090b', skyMid: '#2e1065', skyBot: '#581c87', hill1: '#18181b', hill2: '#3b0764', pillar: '#6b7280', pillarDark: '#1f2937', trim: '#c084fc', roof: '#52525b', accent: '#e9d5ff' },
+};
+function SceneBackdrop({ sceneId }) {
+  const p = PALETTES[sceneId] || PALETTES.santuario;
+  const img = SCENE_IMAGES[sceneId];
+  if (img) {
+    return <div aria-hidden="true" className="fixed inset-0 pointer-events-none"
+      style={{ background: `linear-gradient(rgba(5,10,32,0.38), rgba(5,10,32,0.68)), url("${img}") center / cover no-repeat, #050b1f` }} />;
+  }
+  return (
+    <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden flex items-center justify-center pt-24 pb-44 px-2"
+      style={{ background: `linear-gradient(180deg, ${p.skyTop} 0%, ${p.skyMid} 52%, ${p.skyBot} 100%)` }}>
+      <svg viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet" className="w-full max-w-[42rem] max-h-full opacity-95">
+        {[[95, 65, 2.2], [190, 42, 1.6], [310, 88, 2.4], [490, 52, 1.8], [620, 96, 2.2], [715, 48, 1.5]].map(([cx, cy, r]) => (
+          <circle key={cx} cx={cx} cy={cy} r={r} fill={p.accent} opacity="0.65" />
+        ))}
+        <polygon points="0,330 220,285 400,395 600,275 800,320 800,520 0,520" fill={p.hill1} opacity="0.65" />
+        <polygon points="0,395 260,345 540,420 800,365 800,520 0,520" fill={p.hill2} opacity="0.55" />
+        {sceneId === 'vulcao' && <path d="M0,455 Q200,435 400,460 T800,450 L800,520 L0,520 Z" fill="#ea580c" opacity="0.35" />}
+        {sceneId === 'asgard' && <path d="M0,310 Q220,250 420,305 T800,285" fill="none" stroke={p.accent} strokeWidth="3" opacity="0.25" />}
+        {sceneId === 'poseidon' && <path d="M0,440 Q100,415 200,440 T400,440 T600,440 T800,440 L800,520 L0,520 Z" fill="#06b6d4" opacity="0.35" />}
+        {sceneId === 'hades' && <circle cx="670" cy="95" r="34" fill="#c084fc" opacity="0.16" />}
+        <polygon points="400,14 372,76 428,76" fill={p.trim} />
+        <circle cx="400" cy="12" r="10" fill={p.accent} />
+        <polygon points="400,64 16,218 784,218" fill={p.roof} />
+        <polygon points="400,82 68,210 732,210" fill={p.pillarDark} opacity="0.32" />
+        <polygon points="400,104 128,205 672,205" fill="none" stroke={p.trim} strokeWidth="3" opacity="0.55" />
+        <circle cx="400" cy="160" r="26" fill={p.trim} />
+        <circle cx="400" cy="160" r="14" fill={p.accent} opacity="0.82" />
+        <rect x="18" y="218" width="764" height="16" fill={p.pillar} />
+        <rect x="18" y="234" width="764" height="14" fill={p.trim} />
+        <rect x="18" y="248" width="764" height="12" fill={p.pillarDark} />
+        {[48, 178, 308, 438, 568, 698].map((x) => (
+          <g key={x}>
+            <rect x={x - 6} y="260" width="66" height="10" fill={p.pillarDark} opacity="0.65" />
+            <rect x={x} y="270" width="54" height="210" fill={p.pillar} />
+            <rect x={x + 9} y="270" width="6" height="210" fill={p.pillarDark} opacity="0.45" />
+            <rect x={x + 24} y="270" width="6" height="210" fill={p.pillarDark} opacity="0.45" />
+            <rect x={x + 39} y="270" width="6" height="210" fill={p.pillarDark} opacity="0.45" />
+            <rect x={x - 8} y="480" width="70" height="12" fill={p.pillar} />
+          </g>
+        ))}
+        <rect x="0" y="492" width="800" height="12" fill={p.pillar} opacity="0.8" />
+        <rect x="0" y="504" width="800" height="16" fill={p.pillarDark} />
+      </svg>
+    </div>
+  );
+}
+
+const ZERO_MSGS = {
+  F: ['O punho não tem força nem pra rasgar o ar!', 'Sem Força, o golpe morre antes de sair!'],
+  H: ['Os pés não obedecem — a esquiva vira tropeço!', 'Sem Habilidade, o corpo fica parado na linha de fogo!'],
+  A: ['Sem Armadura, o corpo fica totalmente exposto!', 'A defesa não se ergue: não há cosmo na armadura!'],
+  C: ['O cosmo não acende... nada acontece!', 'Sem Cosmo, a técnica se apaga na mão!'],
+};
+const CRIT_MALUS = {
+  attack: 'O golpe volta contra o próprio corpo e racha a postura! −1 PV',
+  defense: 'A defesa abre na hora errada e o impacto trinca a armadura! −1 Armadura',
+  dodge: 'A esquiva vira queda descontrolada sobre a pedra! −1 PV',
+  special: 'O cosmo explode nas próprias mãos! −1 PV',
+  d6: 'O dado rola para longe, como se fugisse do destino...',
+};
+
+function getRoomFromUrl() {
+  try { return normalizeRoomCode(new URLSearchParams(window.location.search).get('room')) || 'SANT01'; }
+  catch { return 'SANT01'; }
+}
+function getPlayerId() {
+  try {
+    let id = localStorage.getItem('santuario_vtt_player_id');
+    if (!id) { id = uid('p'); localStorage.setItem('santuario_vtt_player_id', id); }
+    return id;
+  } catch { return 'p_temp'; }
+}
+async function hashPin(pin, roomCode) {
+  const str = `santuario_vtt_gm:${roomCode}:${String(pin || '')}`;
+  try {
+    if (window.crypto?.subtle && window.TextEncoder) {
+      const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch { /* fallback abaixo */ }
+  let h1 = 0x811c9dc5; let h2 = 0x01000193;
+  for (let i = 0; i < str.length; i += 1) {
+    h1 = Math.imul(h1 ^ str.charCodeAt(i), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 + str.charCodeAt(i), 0x85ebca6b) >>> 0;
+  }
+  return `fallback:${h1.toString(16)}${h2.toString(16)}`;
+}
+const localKey = (room) => `santuario_vtt_local_${room}`;
+function loadLocal(room) {
+  try { return JSON.parse(localStorage.getItem(localKey(room)) || 'null'); } catch { return null; }
+}
+
+export default function SantuarioVTT() {
+  const [roomCode, setRoomCode] = useState(getRoomFromUrl);
+  const [playerId] = useState(getPlayerId);
+  const [view, setView] = useState('chat');
+  const [gm, setGm] = useState(false);
+  const [narrateMode, setNarrateMode] = useState(false);
+  const [unlockSpecials, setUnlockSpecials] = useState(false);
+  const [gmPinHash, setGmPinHash] = useState('');
+  const [gmModal, setGmModal] = useState(false);
+  const [gmInput, setGmInput] = useState('');
+  const [gmError, setGmError] = useState('');
+  const [chars, setChars] = useState([]);
+  const [msgs, setMsgs] = useState([]);
+  const [, setTempTick] = useState(0);
+  const [soundOn, setSoundOn] = useState(soundEnabled());
+  const [sceneId, setSceneId] = useState('santuario');
+  const [activeId, setActiveId] = useState('');
+  const [status, setStatus] = useState('conectando'); // online|offline|local|erro
+  const [authUid, setAuthUid] = useState(null);
+  const [syncError, setSyncError] = useState('');
+  const [presenceCount, setPresenceCount] = useState(0);
+  const [msgLimit, setMsgLimit] = useState(MSG_PAGE_SIZE);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [text, setText] = useState(() => { try { return localStorage.getItem(`santuario_vtt_draft_${getRoomFromUrl()}`) || ''; } catch { return ''; } });
+  const [showSpecials, setShowSpecials] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [modal, setModal] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
+  const [roomModal, setRoomModal] = useState(false);
+  const [roomInput, setRoomInput] = useState('');
+  const [form, setForm] = useState(null);
+
+  const endRef = useRef(null);
+  const charsRef = useRef(chars);
+  const slicesRef = useRef({ charMap: {}, deleted: {}, newMsgs: [] });
+  const localRef = useRef(false);
+  const lastMsgIdRef = useRef(null);
+  const sessionIdRef = useRef(uid('s'));
+  const noticeTimer = useRef(null);
+  useEffect(() => { charsRef.current = chars; }, [chars]);
+  useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
+
+  const firebase = useMemo(() => {
+    try {
+      const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+      return { db: getDatabase(app), auth: getAuth(app) };
+    } catch { return null; }
+  }, []);
+
+  const showNotice = (msg) => {
+    setNotice(msg);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(''), 5000);
+  };
+  const roomRef = (path = '') => ref(firebase.db, `rooms/${roomCode}${path ? `/${path}` : ''}`);
+
+  // --- Modo local (fallback gracioso): Firebase ainda não ativado no
+  // console, sem rede ou sem permissão => joga neste aparelho. ---
+  const enterLocalMode = (reason) => {
+    if (localRef.current) return;
+    localRef.current = true;
+    setStatus('local');
+    if (reason) setSyncError(reason);
+    const saved = loadLocal(roomCode);
+    const localChars = (saved?.chars || []).map((c, i) => normalizeChar(c, i));
+    setChars(localChars);
+    setMsgs(mergeMessages([], saved?.msgs || []));
+    setSceneId(saved?.sceneId || 'santuario');
+    setGmPinHash(saved?.gmPinHash || '');
+    setActiveId((cur) => cur || localChars.find((c) => isOwnChar(c, { playerId }))?.id || localChars[0]?.id || '');
+  };
+  const persistLocal = (next = {}) => {
+    if (!localRef.current) return;
+    try {
+      localStorage.setItem(localKey(roomCode), JSON.stringify({
+        chars: (next.chars || charsRef.current).map(serializeChar),
+        msgs: (next.msgs || msgs).map(serializeMsg).slice(-300),
+        sceneId: next.sceneId || sceneId,
+        gmPinHash: next.gmPinHash ?? gmPinHash,
+      }));
+    } catch { /* sem espaço */ }
+  };
+
+  useEffect(() => {
+    if (!firebase) { enterLocalMode('Firebase indisponível: modo local neste aparelho.'); return undefined; }
+    let cancelled = false;
+    const unsubAuth = onAuthStateChanged(firebase.auth, (user) => { if (!cancelled) setAuthUid(user?.uid || null); });
+    signInAnonymously(firebase.auth).catch((err) => {
+      if (cancelled) return;
+      const code = String(err?.code || '');
+      enterLocalMode(code.includes('configuration-not-found') || code.includes('operation-not-allowed')
+        ? 'Login anônimo ainda não ativado no Firebase: modo local neste aparelho.'
+        : 'Não foi possível conectar ao Firebase: modo local neste aparelho.');
+    });
+    const unsubConn = onValue(ref(firebase.db, '.info/connected'), (snap) => {
+      if (cancelled || localRef.current) return;
+      setStatus(snap.val() ? 'online' : 'offline');
+    });
+    return () => { cancelled = true; unsubAuth(); unsubConn(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebase]);
+
+  useEffect(() => {
+    if (!firebase || !authUid || localRef.current) return undefined;
+    const unsubs = [];
+    const onErr = () => enterLocalMode('Sem permissão no banco (regras/RTDB não ativados?): modo local neste aparelho.');
+    const recomputeChars = () => {
+      const sl = slicesRef.current;
+      const merged = mergeCharacters([], sl.charMap, sl.deleted);
+      setChars(merged);
+      setActiveId((cur) => (merged.some((c) => c.id === cur) ? cur
+        : merged.find((c) => isOwnChar(c, { uid: authUid, playerId }))?.id || merged[0]?.id || ''));
+    };
+    unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); }, onErr));
+    unsubs.push(onValue(roomRef('deletedCharacters'), (snap) => { slicesRef.current.deleted = snap.val() || {}; recomputeChars(); }, onErr));
+    unsubs.push(onValue(roomRef('sceneId'), (snap) => { if (snap.val()) setSceneId(snap.val()); }, onErr));
+    unsubs.push(onValue(roomRef('gmPinHash'), (snap) => setGmPinHash(snap.val() || ''), onErr));
+    unsubs.push(onValue(roomRef('presence'), (snap) => {
+      const v = snap.val() || {};
+      setPresenceCount(Object.values(v).reduce((n, s) => n + Object.keys(s || {}).length, 0));
+    }, onErr));
+    const presRef = roomRef(`presence/${authUid}/${sessionIdRef.current}`);
+    set(presRef, { online: true, at: serverTimestamp() }).catch(() => {});
+    onDisconnect(presRef).remove().catch(() => {});
+    update(roomRef(), { schemaVersion: SCHEMA_VERSION, updatedAt: Date.now() }).catch(() => {});
+    return () => unsubs.forEach((u) => u());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebase, authUid, roomCode]);
+
+  useEffect(() => {
+    if (!firebase || !authUid || localRef.current) return undefined;
+    const q = query(roomRef('messages'), orderByChild('createdAt'), limitToLast(msgLimit + 1));
+    const unsub = onValue(q, (snap) => {
+      const arr = [];
+      snap.forEach((child) => { arr.push({ ...child.val(), id: child.key }); });
+      setHasOlder(arr.length > msgLimit);
+      setMsgs(mergeMessages([], arr.slice(-msgLimit)));
+    }, () => enterLocalMode('Sem permissão no banco: modo local neste aparelho.'));
+    return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebase, authUid, roomCode, msgLimit]);
+
+  // Som das mensagens dos outros (primeira carga não toca).
+  useEffect(() => {
+    const last = msgs[msgs.length - 1];
+    if (!last) return;
+    if (lastMsgIdRef.current === null) { lastMsgIdRef.current = last.id; return; }
+    if (last.id === lastMsgIdRef.current) return;
+    lastMsgIdRef.current = last.id;
+    if ((authUid && last.authorUid === authUid) || last.ownerId === playerId) return;
+    if (last.kind === 'crit') sfx.crit();
+    else if (last.kind === 'dead') sfx.death();
+    else if (last.kind === 'spell') sfx.magic();
+    else if (last.kind === 'roll') sfx.dice();
+    else if (last.kind === 'zero' || last.kind === 'armor') sfx.alert();
+    else if (last.kind === 'chat') sfx.pop();
+  }, [msgs, authUid, playerId]);
+
+  const active = chars.find((c) => c.id === activeId) || chars[0] || null;
+  const visibleChars = gm ? chars : chars.filter((c) => !c.isNpc || isOwnChar(c, { uid: authUid, playerId }));
+  const canControl = (c) => Boolean(c && (gm || isOwnChar(c, { uid: authUid, playerId })));
+  const hpText = (c) => {
+    const st = charStatus(c.hp, c.hpMax);
+    return `PV ${c.hp}/${c.hpMax}${st.level >= 1 ? ` • ${st.icon} ${st.label}` : ''}`;
+  };
+
+  const postMsg = (partial) => {
+    const m = normalizeMsg({
+      id: uid('m'), time: nowT(), ts: Date.now(),
+      ownerId: playerId, authorUid: authUid || undefined, ...partial,
+    });
+    const errors = validateMsg(m);
+    if (errors.length) { showNotice(`Mensagem inválida (${errors.join(', ')}).`); return null; }
+    if (localRef.current) {
+      setMsgs((cur) => { const next = mergeMessages([], [...cur, m]); persistLocal({ msgs: next }); return next; });
+    } else {
+      set(roomRef(`messages/${m.id}`), { ...serializeMsg(m), createdAt: serverTimestamp() })
+        .catch(() => showNotice('Não foi possível enviar (permissão/rede).'));
+    }
+    return m;
+  };
+  const charMsg = (c, partial) => postMsg({
+    author: c.name, avatar: c.avatar, hpText: hpText(c),
+    rank: `${c.armorName} • ${tierForPoints(totalStats(c.attrs))}`,
+    isNpc: c.isNpc, color: c.color, charId: c.id, ...partial,
+  });
+  const systemMsg = (text, kind = 'system', avatar = '✦') => postMsg({
+    author: 'Santuário', avatar, hpText: 'PV -', rank: 'Sistema', isNpc: true, color: '#f5d487', kind, text,
+  });
+
+  const writeChar = (char) => {
+    const data = serializeChar(char);
+    const errors = validateChar(data);
+    if (errors.length) { showNotice(`Ficha inválida (${errors.join(', ')}).`); return false; }
+    if (localRef.current) {
+      setChars((cur) => {
+        const next = [...cur.filter((c) => c.id !== data.id), normalizeChar(data)];
+        persistLocal({ chars: next });
+        return next;
+      });
+    } else {
+      set(roomRef(`characters/${data.id}`), data).catch(() => showNotice('Não foi possível salvar a ficha (permissão/rede).'));
+    }
+    return true;
+  };
+  // Transação por campo (PV/Cosmo/Armadura), igual ao Grimório.
+  const writeStatDelta = (char, field, delta, min, max) => {
+    const nextVal = clamp((Number(char[field]) || 0) + delta, min, max);
+    if (localRef.current) {
+      const updated = normalizeChar({ ...char, [field]: nextVal });
+      setChars((cur) => { const next = cur.map((c) => (c.id === char.id ? updated : c)); persistLocal({ chars: next }); return next; });
+      return Promise.resolve(nextVal);
+    }
+    return runTransaction(roomRef(`characters/${char.id}/${field}`), (cur) => clamp((Number(cur) || 0) + delta, min, max))
+      .then((r) => r.snapshot.val())
+      .catch(() => { showNotice('Não foi possível atualizar a ficha (permissão/rede).'); return char[field]; });
+  };
+
+  const announceLife = (char, prevHp, nextHp) => {
+    const prev = charStatus(prevHp, char.hpMax);
+    const next = charStatus(nextHp, char.hpMax);
+    if (prev.level === next.level) return;
+    if (next.id === 'morto') charMsg(char, { kind: 'dead', avatar: '💀', text: `${pick(LIFE_PHRASES.dead)}\n☠️ MORTO ☠️` });
+    else if (next.id === 'desmaiado') charMsg(char, { kind: 'ko', avatar: '😵', text: `${pick(LIFE_PHRASES.fainted)}\n⚠️ DESMAIADO ⚠️` });
+    else if (prevHp <= 0 && nextHp >= 1) charMsg(char, { kind: 'revive', text: `${pick(LIFE_PHRASES.revived)}\n🌟 LEVANTOU 🌟` });
+    else if (next.level > prev.level) charMsg(char, { kind: 'zero', text: `${next.icon} Status: ${next.label}! (PV ${nextHp}/${char.hpMax})` });
+  };
+  const adjustStat = async (field, delta) => {
+    if (!active || !canControl(active)) return;
+    const limits = { hp: [-1, active.hpMax], cosmo: [0, active.cosmoMax], armorHp: [0, active.armorMax] }[field];
+    const prev = active[field];
+    const next = await writeStatDelta(active, field, delta, limits[0], limits[1]);
+    if (field === 'hp') announceLife(active, prev, next);
+    if (field === 'armorHp' && prev > 0 && next === 0) {
+      systemMsg(`⚠️ ARMADURA SE QUEBROU ⚠️ A Armadura de ${active.armorName} de ${active.name} se despedaçou e voltou para a urna!`, 'armor', '⚠️');
+      sfx.alert();
+    }
+  };
+
+  const applyCritMalus = async (char, type) => {
+    if (type === 'defense') await writeStatDelta(char, 'armorHp', -1, 0, char.armorMax);
+    else if (type !== 'd6' && char.hp > -1) {
+      const next = await writeStatDelta(char, 'hp', -1, -1, char.hpMax);
+      announceLife(char, char.hp, next);
+    }
+  };
+  const performRoll = async (type) => {
+    if (!active || !canControl(active)) return;
+    const die = d6();
+    const result = rollAction(active, type, die);
+    if (result.blocked) {
+      charMsg(active, { kind: 'zero', text: `⚠️ ${pick(ZERO_MSGS[result.key] || ZERO_MSGS.F)}` });
+      sfx.alert();
+      return;
+    }
+    if (result.armorSpent) {
+      const next = await writeStatDelta(active, 'armorHp', -1, 0, active.armorMax);
+      if (next === 0) systemMsg(`⚠️ ARMADURA SE QUEBROU ⚠️ A Armadura de ${active.armorName} de ${active.name} se despedaçou e voltou para a urna!`, 'armor', '⚠️');
+    }
+    const label = { attack: '⚔️ Golpe', defense: '🛡️ Defesa', dodge: '💨 Esquiva' }[type];
+    if (die === 1) {
+      charMsg(active, { kind: 'crit', text: `${label}: ${pick(ACTION_PHRASES[type])}\n❌ ERRO CRÍTICO ❌\n💀 Malefício: ${CRIT_MALUS[type]}\n0 PONTOS` });
+      sfx.crit();
+      await applyCritMalus(active, type);
+      return;
+    }
+    charMsg(active, { kind: 'roll', text: `${label}: ${pick(ACTION_PHRASES[type])}\n${result.total} PONTOS` });
+    if (type === 'attack') sfx.sword(); else if (type === 'defense') sfx.shield(); else sfx.dodge();
+  };
+  const castTechnique = async (index) => {
+    if (!active || !canControl(active)) return;
+    setShowSpecials(false);
+    const die = d6();
+    const result = rollTechnique(active, index, die);
+    const move = active.specials[index];
+    if (result.blocked) {
+      systemMsg(`✦ Cosmo insuficiente para ${active.name} lançar ${move} (requer ${result.cost} ✦).`, 'zero');
+      sfx.alert();
+      return;
+    }
+    await writeStatDelta(active, 'cosmo', -result.cost, 0, active.cosmoMax);
+    if (die === 1) {
+      charMsg(active, { kind: 'crit', text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n❌ ERRO CRÍTICO ❌\n💀 Malefício: ${CRIT_MALUS.special}\n0 PONTOS` });
+      sfx.crit();
+      await applyCritMalus(active, 'special');
+      return;
+    }
+    charMsg(active, { kind: 'spell', text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n${result.total} PONTOS` });
+    sfx.magic();
+  };
+  const rollPlainD6 = async () => {
+    if (!active || !canControl(active)) return;
+    const die = d6();
+    if (die === 1) {
+      charMsg(active, { kind: 'crit', avatar: '🎲', text: `🎲 1d6\n❌ ERRO CRÍTICO ❌\n💀 Malefício: ${CRIT_MALUS.d6}\n1 PONTOS` });
+      sfx.crit();
+      return;
+    }
+    charMsg(active, { kind: 'roll', avatar: '🎲', text: `🎲 1d6\n${die} PONTOS` });
+    sfx.dice();
+  };
+  const sendChat = (e) => {
+    e.preventDefault();
+    const value = text.trim().slice(0, LIMITS.message);
+    if (!value) return;
+    if (gm && narrateMode) {
+      postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'narrate', text: value });
+    } else if (active) {
+      charMsg(active, { kind: 'chat', text: value });
+    } else { showNotice('Crie sua ficha para falar na mesa.'); return; }
+    setText('');
+    try { localStorage.removeItem(`santuario_vtt_draft_${roomCode}`); } catch { /* ignora */ }
+  };
+
+  // --- Ficha (criar/editar) ---
+  const takenArmors = (exceptId) => new Set(chars.filter((c) => c.id !== exceptId).map((c) => c.armorName));
+  const openNew = (isNpc = false) => {
+    const armor = ARMOR_BY_NAME['Pégaso'];
+    setEditId(null);
+    setForm({
+      name: '', avatar: 'c1', armorName: armor.name, color: armor.color, isNpc,
+      attrs: { ...DEFAULT_ATTRS }, hpMax: 10, cosmoMax: 6, armorMax: 6,
+      specials: [...armor.specials], randomUsed: false,
+    });
+    setModal(true);
+  };
+  const openEdit = (char) => {
+    setEditId(char.id);
+    setForm({
+      name: char.name, avatar: char.avatar, armorName: char.armorName, color: char.color,
+      isNpc: char.isNpc, attrs: { ...char.attrs }, hpMax: char.hpMax,
+      cosmoMax: char.cosmoMax, armorMax: char.armorMax,
+      specials: [...char.specials], randomUsed: char.randomUsed,
+    });
+    setModal(true);
+  };
+  const formPts = form ? totalStats(form.attrs) : 0;
+  const formAllowed = form ? allowedArmors({
+    pts: formPts, isNew: !editId, isGM: gm, unlockSpecials,
+    taken: takenArmors(editId), current: form.armorName,
+  }) : [];
+  const randomizeForm = () => {
+    if (!form || (!gm && form.randomUsed)) return;
+    const allowed = allowedArmors({
+      pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, taken: takenArmors(editId),
+    });
+    const armor = pick(allowed.length ? allowed : ALL_ARMORS.slice(0, 10));
+    setForm({
+      ...form, name: pick(RANDOM_NAMES), avatar: pick(FACE_IDS),
+      armorName: armor.name, color: armor.color, specials: [...armor.specials],
+      randomUsed: gm ? form.randomUsed : true,
+    });
+  };
+  const saveChar = (e) => {
+    e.preventDefault();
+    if (!form) return;
+    const existing = editId ? chars.find((c) => c.id === editId) : null;
+    const char = normalizeChar({
+      ...(existing || {}),
+      id: existing?.id || uid('c'),
+      name: form.name.trim() || 'Cavaleiro',
+      avatar: form.avatar, armorName: form.armorName, color: form.color,
+      isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed,
+      hp: existing ? clamp(existing.hp, -1, form.hpMax) : form.hpMax, hpMax: form.hpMax,
+      cosmo: existing ? clamp(existing.cosmo, 0, form.cosmoMax) : form.cosmoMax, cosmoMax: form.cosmoMax,
+      armorHp: existing ? clamp(existing.armorHp, 0, form.armorMax) : form.armorMax, armorMax: form.armorMax,
+      specials: form.specials,
+      ownerId: existing?.ownerId || (form.isNpc ? null : playerId),
+      ownerUid: existing?.ownerUid || (form.isNpc ? null : authUid),
+    });
+    if (writeChar(char)) {
+      setActiveId(char.id);
+      setModal(false);
+      showNotice('Ficha salva.');
+      if (!existing) systemMsg(`✦ ${char.name} entrou no Santuário vestindo a Armadura de ${char.armorName}.`);
+    }
+  };
+  const deleteChar = (char) => {
+    setDeleteId(null);
+    if (localRef.current) {
+      setChars((cur) => { const next = cur.filter((c) => c.id !== char.id); persistLocal({ chars: next }); return next; });
+    } else {
+      set(roomRef(`deletedCharacters/${char.id}`), Date.now()).catch(() => showNotice('Não foi possível apagar a ficha.'));
+    }
+    showNotice(`Ficha de ${char.name} apagada.`);
+  };
+
+  // --- GM ---
+  const submitGm = async (e) => {
+    e.preventDefault();
+    const pin = gmInput.trim();
+    if (pin.length < 4) { setGmError('Use um PIN de pelo menos 4 dígitos.'); return; }
+    const hash = await hashPin(pin, roomCode);
+    if (!gmPinHash) {
+      if (localRef.current) { setGmPinHash(hash); persistLocal({ gmPinHash: hash }); }
+      else {
+        try { await set(roomRef('gmPinHash'), hash); }
+        catch { setGmError('Não foi possível gravar o PIN (permissão/rede).'); return; }
+      }
+      setGmPinHash(hash);
+      setGm(true); setGmModal(false); setGmInput(''); setGmError('');
+      showNotice('PIN do GM definido. Você é o Mestre desta sala.');
+    } else if (hash === gmPinHash) {
+      setGm(true); setGmModal(false); setGmInput(''); setGmError('');
+    } else setGmError('PIN incorreto.');
+  };
+  const changeScene = (id) => {
+    setSceneId(id);
+    if (localRef.current) persistLocal({ sceneId: id });
+    else set(roomRef('sceneId'), id).catch(() => showNotice('Não foi possível trocar o cenário.'));
+    const scene = SCENES.find((s) => s.id === id);
+    if (scene) systemMsg(`✦ Cenário: ${scene.label}.`);
+  };
+  const clearChat = () => {
+    postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'clear', text: '✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!' });
+  };
+  const switchRoom = (code) => {
+    const clean = normalizeRoomCode(code);
+    if (!clean) { showNotice('Código de sala inválido (3–32 letras/números).'); return; }
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', clean);
+    window.location.href = url.toString();
+  };
+  const shareLink = `https://wa.me/?text=${encodeURIComponent(`✦ Santuário VTT — Guerra Santa\nEntra na mesa: ${window.location.origin}${window.location.pathname}?room=${roomCode}`)}`;
+
+  const isShout = (t) => { const letters = String(t).replace(/[^A-Za-zÀ-ÿ]/g, ''); return letters.length >= 3 && letters === letters.toUpperCase(); };
+  const renderMsg = (m) => {
+    const mine = (authUid && m.authorUid === authUid) || m.ownerId === playerId;
+    const hideMeta = m.kind === 'narrate' || m.kind === 'system' || /narrador|santuário/i.test(m.author);
+    // Mensagem temporária [TEMP:segundos]
+    const temp = m.text.match(/^\[TEMP:(\d+)\]\s*/);
+    if (temp) {
+      const ttl = clamp(Number(temp[1]) || 60, 5, 600) * 1000;
+      if (Date.now() - (m.createdAt || m.ts) > ttl) return null;
+      return (
+        <div key={m.id} className="flex justify-center">
+          <div className="narrate-card max-w-[92%] px-4 py-2 text-center text-sm text-amber-100">{m.text.replace(temp[0], '')}</div>
+        </div>
+      );
+    }
+    // Cartão de imagem [IMG:id] legenda — id de armadura, cenário ou rosto
+    const imgCard = m.text.match(/^\[IMG:([^\]]+)\]\s*(.*)$/s);
+    if (imgCard) {
+      const armor = ARMOR_BY_NAME[imgCard[1]] || ALL_ARMORS.find((a) => a.name.toLowerCase() === imgCard[1].toLowerCase());
+      const scene = SCENES.find((s) => s.id === imgCard[1]);
+      const faceSrc = FACE_IMAGES[imgCard[1]];
+      const sceneSrc = SCENE_IMAGES[imgCard[1]];
+      return (
+        <div key={m.id} className="flex justify-center">
+          <div className="narrate-card w-64 max-w-[92%] p-3 text-center">
+            {faceSrc || sceneSrc
+              ? <img src={faceSrc || sceneSrc} alt="" className="mx-auto aspect-square w-56 max-w-full rounded-2xl object-cover" />
+              : (
+                <div className="mx-auto flex aspect-square w-56 max-w-full items-center justify-center rounded-2xl text-8xl"
+                  style={{ background: armor ? `radial-gradient(circle at 50% 35%, ${armor.color}55, rgba(5,12,36,0.9) 70%)` : 'rgba(5,12,36,0.9)', border: `2px solid ${armor?.color || '#f59e0b'}` }}>
+                  {armor?.icon || (scene ? '🏛️' : '✦')}
+                </div>
+              )}
+            <div className="mt-2 text-sm font-extrabold text-amber-200">{imgCard[2] || armor?.name || scene?.label || ''}</div>
+          </div>
+        </div>
+      );
+    }
+    if (/digitando/i.test(m.text) && m.id === msgs[msgs.length - 1]?.id && Date.now() - (m.createdAt || m.ts) < 25000) {
+      return (
+        <div key={m.id} className="flex items-end gap-2">
+          <Face avatar={m.avatar} size={46} ring={m.color} />
+          <div className="wa-bubble-other animate-pulse px-3 py-2 text-sm text-amber-100" style={bubbleStyle(m.color)}>✍️ {m.author} digitando...</div>
+        </div>
+      );
+    }
+    if (m.kind === 'narrate') {
+      return (
+        <div key={m.id} className="flex justify-center">
+          <div className="narrate-card max-w-[92%] px-4 py-2.5 text-center">
+            <div className="text-[10px] font-bold text-amber-300"><Face avatar={m.avatar} size={16} ring={m.color} /> {m.author}</div>
+            <div className="whitespace-pre-line text-sm italic text-amber-50">{m.text}</div>
+            <div className="text-[10px] text-slate-300/80">{m.time}</div>
+          </div>
+        </div>
+      );
+    }
+    if (['roll', 'spell', 'crit'].includes(m.kind)) {
+      const points = m.text.match(/(\d+)\s*PONTOS/)?.[1] ?? '?';
+      return (
+        <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
+          <Face avatar={m.avatar} size={46} ring={m.color} />
+          <div className="roll-card max-w-[82%] p-3" style={bubbleStyle(m.color)}>
+            <div className="flex items-center gap-2">
+              <div className="relative h-16 w-16 shrink-0">
+                <img src={DICE_IMAGE} alt="" className="h-16 w-16 rounded-xl object-cover"
+                  style={m.kind === 'crit' ? { filter: 'hue-rotate(-55deg) saturate(1.6)' } : undefined} />
+                <span className="absolute text-2xl font-black text-white"
+                  style={{ left: '37%', top: '57%', transform: 'translate(-50%, -50%)', textShadow: '0 0 8px rgba(69,26,3,0.95), 0 1px 3px rgba(69,26,3,0.95)' }}>{points}</span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-amber-200">{m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}</div>
+                <div className="whitespace-pre-line text-sm text-slate-50">{m.text.replace(/\n?\d+\s*PONTOS/, '')}</div>
+              </div>
+            </div>
+            {m.kind === 'crit' && <div className="crit-banner">❌ ERRO CRÍTICO ❌</div>}
+            <div className="mt-1 text-right text-[10px] text-slate-300/80">{m.time}</div>
+          </div>
+        </div>
+      );
+    }
+    const shout = m.kind === 'chat' && isShout(m.text);
+    const banner = m.kind === 'zero' || m.kind === 'armor' ? '⚠️ ALERTA ⚠️'
+      : m.kind === 'dead' ? '💀 MORTO 💀' : null;
+    return (
+      <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
+        <Face avatar={m.avatar} size={46} ring={m.color} />
+        <div className={`${mine ? 'wa-bubble-me speech-bubble-me' : 'wa-bubble-other speech-bubble-other'} ${shout ? 'shout-bubble' : ''} max-w-[82%] px-3 py-2`}
+          style={bubbleStyle(m.color)}>
+          <div className="text-[11px] font-extrabold text-amber-200">
+            {m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}
+          </div>
+          <div className={`whitespace-pre-line text-slate-50 ${shout ? 'text-base font-black uppercase' : 'text-sm'}`}>
+            {m.kind === 'chat' ? `${shout ? '🗯️' : '💬'} ${m.text}` : m.text}
+          </div>
+          {banner && <div className={m.kind === 'dead' ? 'crit-banner' : 'alert-banner'}>{banner}</div>}
+          <div className="text-right text-[10px] text-slate-300/80">{m.time}</div>
+        </div>
+      </div>
+    );
+  };
+
+  const statusLabel = { online: '● Online', offline: '● Offline', local: '● Local (neste aparelho)', erro: '● Erro', conectando: '● Conectando...' }[status];
+  const activeArmor = active ? ARMOR_BY_NAME[active.armorName] : null;
+  const activeTier = active ? tierForPoints(totalStats(active.attrs)) : 'Bronze';
+
+  return (
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden">
+      <SceneBackdrop sceneId={sceneId} />
+      <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col">
+        <header className="glass-header shrink-0 px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-lg text-amber-400">✦</span>
+              <div>
+                <div className="flex items-center gap-2 leading-none">
+                  <strong className="text-sm font-extrabold text-amber-200">Guerra Santa</strong>
+                  <button type="button" onClick={() => { setRoomInput(roomCode); setRoomModal(true); }}
+                    className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-200" title="Trocar de sala">
+                    {roomCode}
+                  </button>
+                </div>
+                <div className={`mt-0.5 text-[10px] font-semibold ${status === 'online' ? 'text-emerald-400' : 'text-amber-300'}`}>
+                  <Wifi className="mr-1 inline h-3 w-3" />{statusLabel}
+                  {status === 'online' && <span className="text-slate-300"> • <Users className="inline h-3 w-3" /> {presenceCount}</span>}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => setSoundOn(setSoundEnabled(!soundOn))} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Sons e vibração">{soundOn ? '🔊' : '🔇'}</button>
+              <a href={shareLink} target="_blank" rel="noreferrer" className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Compartilhar no WhatsApp"><Share2 className="h-3.5 w-3.5" /></a>
+              <button type="button" onClick={() => openNew(false)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-extrabold text-slate-950"><Plus className="inline h-3.5 w-3.5" /> Novo</button>
+              {gm ? (
+                <>
+                  <button type="button" onClick={() => setNarrateMode(!narrateMode)} className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${narrateMode ? 'border-purple-400/70 bg-purple-500/25 text-purple-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}><ScrollText className="inline h-3.5 w-3.5" /> Narrar</button>
+                  <button type="button" onClick={() => setUnlockSpecials(!unlockSpecials)} title="Liberar Armaduras Especiais" className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${unlockSpecials ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200' : 'border-slate-700 bg-slate-900 text-amber-300'}`}>{unlockSpecials ? '🔓' : '🔒'}</button>
+                  <select value={sceneId} onChange={(e) => changeScene(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200" aria-label="Cenário">
+                    {SCENES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                  <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">+ NPC</button>
+                  <button type="button" onClick={clearChat} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">Limpar</button>
+                  <button type="button" onClick={() => { setGm(false); setNarrateMode(false); setUnlockSpecials(false); }} className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200"><Crown className="inline h-3.5 w-3.5" /> GM</button>
+                </>
+              ) : (
+                <>
+                  <span className="rounded-lg border border-slate-700/80 bg-slate-900/90 px-2 py-1.5 text-xs text-slate-300">{SCENES.find((s) => s.id === sceneId)?.label}</span>
+                  <button type="button" onClick={() => { setGmInput(''); setGmError(''); setGmModal(true); }} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold"><Crown className="inline h-3.5 w-3.5" /> GM</button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="mt-2 flex gap-1.5" role="tablist" aria-label="Abas">
+            <button type="button" role="tab" aria-selected={view === 'chat'} onClick={() => setView('chat')}
+              className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'chat' ? 'bg-amber-400 text-slate-950' : 'btn-arcano'}`}>Chat da Sala</button>
+            <button type="button" role="tab" aria-selected={view === 'ficha'} onClick={() => setView('ficha')}
+              className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'ficha' ? 'bg-sky-400 text-slate-950' : 'btn-arcano'}`}>Ficha</button>
+          </div>
+          {isPredictableRoomCode(roomCode) && (
+            <div className="mt-1.5 text-[10px] text-amber-200/80">⚠️ Código de sala previsível ({roomCode}): qualquer pessoa que adivinhar entra. Para mesa privada, toque no código e gere um forte.</div>
+          )}
+          {syncError && <div className="mt-1.5 rounded-lg border border-amber-400/60 bg-amber-950/80 px-2 py-1 text-[11px] font-semibold text-amber-200">{syncError}</div>}
+          {notice && <div className="mt-1.5 rounded-lg border border-sky-400/60 bg-sky-950/80 px-2 py-1 text-[11px] font-semibold text-sky-200">{notice}</div>}
+        </header>
+
+        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-800/60 bg-[#050c24]/70 px-3 py-2">
+          {visibleChars.map((c) => (
+            <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
+              className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 ${c.id === active?.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
+              <Face avatar={c.avatar} size={26} ring={c.color} />
+              <span className="text-xs font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
+              <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(tierForPoints(totalStats(c.attrs)))}`}>{tierForPoints(totalStats(c.attrs))}</span>
+              <StatusBadge char={c} />
+            </button>
+          ))}
+          {!visibleChars.length && <span className="text-xs text-slate-300">Nenhuma ficha ainda — toque em <strong>+ Novo</strong> para criar seu Cavaleiro.</span>}
+        </div>
+
+        {view === 'chat' ? (
+          <>
+            <main className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+              {hasOlder && (
+                <div className="text-center">
+                  <button type="button" onClick={() => setMsgLimit((n) => n + MSG_PAGE_SIZE)} className="btn-arcano rounded-full px-3 py-1 text-[11px] font-bold">Ver mensagens anteriores</button>
+                </div>
+              )}
+              {!msgs.length && (
+                <div className="flex justify-center">
+                  <div className="narrate-card max-w-[92%] px-4 py-2.5 text-center text-sm italic text-amber-50">
+                    📜 As portas do Santuário se abrem. Crie sua ficha, vista sua armadura e aguarde a narração.
+                  </div>
+                </div>
+              )}
+              {msgs.map(renderMsg)}
+              <div ref={endRef} />
+            </main>
+            {active ? (
+              <footer className="shrink-0 space-y-2.5 border-t border-slate-700/80 bg-[#0a1430]/95 p-3 backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Face avatar={active.avatar} size={46} ring={active.color} />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-extrabold text-amber-200">{active.name}</span>
+                        <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(activeTier)}`}>{activeTier}</span>
+                        <StatusBadge char={active} always />
+                      </div>
+                      <div className="mt-1 space-y-1 text-xs">
+                        {[
+                          ['hp', `PV ${active.hp}/${active.hpMax}`, 'text-emerald-300'],
+                          ['cosmo', `✦ ${active.cosmo}/${active.cosmoMax}`, 'text-sky-300'],
+                          ['armorHp', `🛡️ ${active.armorHp}/${active.armorMax}`, 'text-amber-300'],
+                        ].map(([field, label, cls]) => (
+                          <div key={field} className="flex items-center gap-1.5">
+                            <span className={`w-20 font-bold ${cls}`}>{label}</span>
+                            <button type="button" disabled={!canControl(active)} onClick={() => adjustStat(field, -1)} className="h-5 w-6 rounded border border-slate-600 bg-slate-800 font-bold leading-none disabled:opacity-40" aria-label={`Diminuir ${field}`}>-</button>
+                            <button type="button" disabled={!canControl(active)} onClick={() => adjustStat(field, 1)} className="h-5 w-6 rounded border border-slate-600 bg-slate-800 font-bold leading-none disabled:opacity-40" aria-label={`Aumentar ${field}`}>+</button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <ArmorEmblem armor={activeArmor} size={42} />
+                    <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button type="button" disabled={!canControl(active)} onClick={() => setShowSpecials(true)} className="btn-arcano-gold rounded-full py-1.5 text-[11px] font-extrabold disabled:opacity-40"><Sparkles className="inline h-3.5 w-3.5" /> ESPECIAL</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('attack')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">⚔️ Golpe</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('dodge')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">💨 Esquiva</button>
+                </div>
+                <form onSubmit={sendChat} className="flex items-center gap-2">
+                  <button type="button" disabled={!canControl(active)} onClick={rollPlainD6} className="btn-arcano flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg disabled:opacity-40" title="Rolar 1d6"><Dices className="h-5 w-5" /></button>
+                  <input value={text} maxLength={LIMITS.message}
+                    onChange={(e) => { setText(e.target.value); try { localStorage.setItem(`santuario_vtt_draft_${roomCode}`, e.target.value); } catch { /* ignora */ } }}
+                    placeholder={gm && narrateMode ? 'Narrar como Mestre (sem ficha)...' : `Falar como ${active.name}...`}
+                    className={`input-arcano min-w-0 flex-1 rounded-full px-3 py-2.5 text-sm text-white outline-none ${gm && narrateMode ? 'border-purple-400/70' : ''}`} />
+                  <button type="submit" className="btn-send-arcano flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-extrabold" aria-label="Enviar"><Send className="h-4 w-4" /></button>
+                </form>
+              </footer>
+            ) : (
+              <footer className="shrink-0 border-t border-slate-700/80 bg-[#0a1430]/95 p-3 text-center">
+                <button type="button" onClick={() => openNew(false)} className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950">+ Criar meu Cavaleiro para entrar na mesa</button>
+              </footer>
+            )}
+          </>
+        ) : (
+          <main className="min-h-0 flex-1 overflow-y-auto p-3">
+            {active ? (
+              <div className="space-y-3">
+                <div className="narrate-card p-4" style={{ borderRadius: 20 }}>
+                  <div className="flex items-center gap-3">
+                    <Face avatar={active.avatar} size={64} ring={active.color} />
+                    <div className="min-w-0">
+                      <div className="truncate text-lg font-extrabold text-amber-100">{active.name}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-200">
+                        <span className={`rounded border px-1.5 py-0.5 font-bold ${tierBadge(activeTier)}`}>{activeTier}</span>
+                        <span>{totalStats(active.attrs)}/{MAX_POINTS} pts</span>
+                        <StatusBadge char={active} always />
+                      </div>
+                    </div>
+                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={56} /></div>
+                  </div>
+                  <div className="mt-2 text-xs text-slate-200">
+                    Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}
+                  </div>
+                  <div className="mt-3">
+                    <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                      <span><Heart className="inline h-3.5 w-3.5 text-emerald-300" /> PV {active.hp}/{active.hpMax}</span>
+                      <span className="text-sky-300">✦ Cosmo {active.cosmo}/{active.cosmoMax}</span>
+                      <span className="text-amber-300">🛡️ Armadura {active.armorHp}/{active.armorMax}</span>
+                    </div>
+                    <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-900">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${clamp((active.hp / active.hpMax) * 100, 0, 100)}%`, background: charStatus(active.hp, active.hpMax).color }} />
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {ATTR_KEYS.map((k) => (
+                    <div key={k} className="rounded-xl border border-slate-700 bg-slate-900/85 p-2 text-center" title={ATTR_LABELS[k]}>
+                      <div className="text-[11px] font-bold text-amber-300">{k}</div>
+                      <div className="text-lg font-extrabold text-white">{active.attrs[k]}</div>
+                      <div className="text-[9px] text-slate-400">{ATTR_LABELS[k]}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold text-amber-200">✦ Técnicas da Armadura</div>
+                  {active.specials.map((move, i) => (
+                    <button key={move + i} type="button" disabled={!canControl(active) || active.cosmo < i + 1}
+                      onClick={() => castTechnique(i)}
+                      className="btn-arcano flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold disabled:opacity-40">
+                      <span>{move} <span className="text-[10px] font-semibold text-amber-200/80">1d6 + C + {i + 2}</span></span>
+                      <span className="rounded-lg border border-sky-400/50 bg-sky-500/20 px-2 py-1 text-xs font-extrabold text-sky-200">{i + 1} ✦</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  {canControl(active) && (
+                    <button type="button" onClick={() => openEdit(active)} className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950">Editar ficha</button>
+                  )}
+                  {canControl(active) && (
+                    <button type="button" onClick={() => setDeleteId(active.id)} className="rounded-xl border border-red-500/60 bg-red-950/70 px-3 py-2.5 text-sm font-bold text-red-200"><Trash2 className="inline h-4 w-4" /> Apagar</button>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold text-amber-200">Cavaleiros da mesa</div>
+                  {visibleChars.map((c) => (
+                    <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
+                      className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left ${c.id === active.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
+                      <Face avatar={c.avatar} size={34} ring={c.color} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
+                        <span className="block text-[11px] text-slate-300">{c.armorName} • {tierForPoints(totalStats(c.attrs))} • PV {c.hp}/{c.hpMax} • ✦ {c.cosmo}/{c.cosmoMax}</span>
+                      </span>
+                      <StatusBadge char={c} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="py-10 text-center">
+                <p className="mb-3 text-sm text-slate-200">Nenhuma ficha nesta sala ainda.</p>
+                <button type="button" onClick={() => openNew(false)} className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950">+ Criar meu Cavaleiro</button>
+              </div>
+            )}
+          </main>
+        )}
+      </div>
+
+      {showSpecials && active && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Escolher técnica">
+          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-amber-300">✦ Escolher Técnica</h3>
+                <p className="text-[11px] text-slate-400">Cosmo de {active.name}: <strong className="text-sky-300">{active.cosmo}/{active.cosmoMax} ✦</strong></p>
+              </div>
+              <button type="button" onClick={() => setShowSpecials(false)} className="h-7 w-7 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+            </div>
+            {active.specials.map((move, i) => (
+              <button key={move + i} type="button" disabled={active.cosmo < i + 1} onClick={() => castTechnique(i)}
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-slate-900 p-3 text-left text-white disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-950/60 disabled:text-slate-500">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold">{move}</span>
+                  <span className="block text-[10px] text-amber-200/80">1d6 + C + {i + 2}</span>
+                </span>
+                <span className="shrink-0 rounded-lg border border-sky-400/50 bg-sky-500/20 px-2 py-1 text-xs font-extrabold text-sky-200">{i + 1} ✦</span>
+              </button>
+            ))}
+            <button type="button" onClick={() => setShowSpecials(false)} className="w-full rounded-xl bg-slate-800 py-2 text-xs font-bold text-slate-300">Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {gmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Acesso do Mestre">
+          <form onSubmit={submitGm} className="w-full max-w-xs space-y-3 rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-amber-300">👑 Acesso do Mestre (GM)</h3>
+              <button type="button" onClick={() => setGmModal(false)} className="h-7 w-7 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+            </div>
+            <p className="text-xs text-slate-400">{gmPinHash ? 'Digite o PIN do GM desta sala.' : 'Esta sala ainda não tem PIN: defina o PIN do GM (mín. 4 dígitos) e guarde bem.'}</p>
+            <input type="password" inputMode="numeric" autoFocus value={gmInput}
+              onChange={(e) => { setGmInput(e.target.value); setGmError(''); }} placeholder="PIN"
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
+            {gmError && <div className="text-xs font-semibold text-red-400">{gmError}</div>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setGmModal(false)} className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">Cancelar</button>
+              <button type="submit" className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950">Entrar</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {roomModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Trocar de sala">
+          <div className="w-full max-w-xs space-y-3 rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl">
+            <h3 className="text-sm font-extrabold text-amber-300">🏛️ Sala da mesa</h3>
+            <input value={roomInput} onChange={(e) => setRoomInput(e.target.value.toUpperCase())} maxLength={32}
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" aria-label="Código da sala" />
+            <button type="button" onClick={() => setRoomInput(generateRoomCode())} className="btn-arcano w-full rounded-xl py-2 text-xs font-bold">🎲 Gerar código forte</button>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRoomModal(false)} className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">Cancelar</button>
+              <button type="button" onClick={() => switchRoom(roomInput)} className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950">Entrar na sala</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Apagar ficha">
+          <div className="w-full max-w-xs space-y-3 rounded-2xl border border-red-500/50 bg-[#0a1430] p-4 shadow-2xl">
+            <h3 className="text-sm font-extrabold text-red-300">Apagar ficha?</h3>
+            <p className="text-xs text-slate-300">A ficha de {chars.find((c) => c.id === deleteId)?.name} some da mesa para todo mundo.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteId(null)} className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">Cancelar</button>
+              <button type="button" onClick={() => deleteChar(chars.find((c) => c.id === deleteId))} className="rounded-xl bg-red-500 px-4 py-2 text-xs font-extrabold text-white">Apagar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal && form && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Ficha do Cavaleiro">
+          <form onSubmit={saveChar} className="max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl border border-slate-700 bg-[#0a1430] p-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-amber-300">{editId ? 'Ficha do Cavaleiro' : form.isNpc ? 'Novo NPC' : 'Nova Ficha'}</h2>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={!gm && form.randomUsed} onClick={randomizeForm}
+                  className="rounded-lg border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-200 disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900 disabled:text-slate-500">
+                  {!gm && form.randomUsed ? '🎲 Usado' : '🎲 Aleatório'}
+                </button>
+                <button type="button" onClick={() => setModal(false)} className="h-7 w-7 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+              </div>
+            </div>
+            <input value={form.name} maxLength={LIMITS.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Nome do personagem" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
+            <div>
+              <div className="mb-1.5 text-xs font-semibold text-slate-400">Rosto do Cavaleiro</div>
+              <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
+                {FACE_IDS.map((face) => (
+                  <button key={face} type="button" onClick={() => setForm({ ...form, avatar: face })} aria-label={`Rosto ${face}`}
+                    className={`flex items-center justify-center rounded-full border-2 p-0.5 ${form.avatar === face ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
+                    <Face avatar={face} size={44} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-300">Total: <strong className="text-amber-300">{formPts}/{MAX_POINTS} pts</strong></span>
+              <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${tierBadge(tierForPoints(formPts))}`}>{tierForPoints(formPts)}</span>
+              {!editId && !gm && <span className="text-slate-400">Ficha nova começa de Bronze; evolua os pontos para Prata/Ouro.</span>}
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold text-slate-400">Armadura / Constelação</div>
+              <select value={form.armorName}
+                onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials] }); }}
+                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none">
+                {ARMOR_GROUPS.map((g) => {
+                  const items = formAllowed.filter((a) => a.tier === g.tier);
+                  if (!items.length) return null;
+                  return (
+                    <optgroup key={g.label} label={g.label}>
+                      {items.map((a) => <option key={a.name} value={a.name}>{a.icon} {a.name} ({a.minPts}+ pts)</option>)}
+                    </optgroup>
+                  );
+                })}
+              </select>
+            </div>
+            <div className="flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3">
+              <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={52} />
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urna da Armadura</div>
+                <div className="truncate text-sm font-extrabold text-white">{form.armorName}</div>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(ARMOR_BY_NAME[form.armorName]?.tier)}`}>{ARMOR_BY_NAME[form.armorName]?.tier}</span>
+                  <span className="truncate text-[11px] text-slate-400">{ARMOR_BY_NAME[form.armorName]?.myth}</span>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {ATTR_KEYS.map((k) => (
+                <div key={k} className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-900 p-1.5" title={ATTR_LABELS[k]}>
+                  <span className="text-[11px] font-bold text-amber-300">{k}</span>
+                  <button type="button" aria-label={`Aumentar ${k}`}
+                    onClick={() => { if (formPts < MAX_POINTS || gm) setForm({ ...form, attrs: { ...form.attrs, [k]: clamp(form.attrs[k] + 1, 0, LIMITS.attr) } }); }}
+                    className="mt-1 w-full rounded bg-slate-800 py-0.5 text-xs font-bold">+</button>
+                  <span className="my-1 text-sm font-extrabold">{form.attrs[k]}</span>
+                  <button type="button" aria-label={`Diminuir ${k}`}
+                    onClick={() => setForm({ ...form, attrs: { ...form.attrs, [k]: clamp(form.attrs[k] - 1, gm ? 0 : 1, LIMITS.attr) } })}
+                    className="w-full rounded bg-slate-800 py-0.5 text-xs font-bold">-</button>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              {[['hpMax', 'PV Máx'], ['cosmoMax', 'Cosmo Máx'], ['armorMax', 'Armadura Máx']].map(([field, label]) => (
+                <label key={field} className="space-y-1">
+                  <span className="text-slate-400">{label}</span>
+                  <input type="number" min="1" max="999" value={form[field]}
+                    onChange={(e) => setForm({ ...form, [field]: clamp(Math.trunc(Number(e.target.value) || 1), 1, 999) })}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-white" />
+                </label>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-slate-400">Nomes das Técnicas</div>
+              {[0, 1, 2].map((i) => (
+                <input key={i} value={form.specials[i] || ''} maxLength={60}
+                  onChange={(e) => { const specials = [...form.specials]; specials[i] = e.target.value; setForm({ ...form, specials }); }}
+                  placeholder={`Golpe Especial ${i + 1}`}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
+              ))}
+            </div>
+            <div>
+              <div className="mb-1.5 text-xs font-semibold text-slate-400">Cor do balão</div>
+              <div className="flex gap-1.5">
+                {COLORS.map((c) => (
+                  <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setForm({ ...form, color: c })}
+                    className="h-7 w-7 rounded-full" style={{ background: c, boxShadow: form.color === c ? '0 0 0 2px #fde68a' : 'none' }} />
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setModal(false)} className="rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-200">Cancelar</button>
+              <button type="submit" className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950">Salvar</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
