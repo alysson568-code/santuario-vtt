@@ -24,6 +24,7 @@ import {
 } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
+import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { DICE_IMAGE } from './lib/diceImage.js';
 import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
@@ -48,12 +49,19 @@ function StatusBadge({ char, always = false }) {
     </span>
   );
 }
-function Face({ avatar, size = 46, ring }) {
-  const src = FACE_IMAGES[avatar];
+// Status a partir do hpText da mensagem ("PV x/y ..."), p/ rosto na mensagem.
+function statusFromHpText(hpText) {
+  const m = String(hpText || '').match(/PV\s*(-?\d+)\/(\d+)/);
+  return m ? charStatus(Number(m[1]), Number(m[2])).id : null;
+}
+function Face({ avatar, size = 46, ring, status }) {
+  const variant = status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
+    : FACE_STATUS_IMAGES[status]?.[avatar];
+  const src = variant || FACE_IMAGES[avatar];
   if (src) {
     return <img src={src} alt="" width={size} height={Math.round(size * 1.25)}
       className="inline-block shrink-0 object-cover align-[-4px]"
-      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 50%', boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
+      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 50%', filter: status === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined, boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
   }
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-900/80"
@@ -655,7 +663,7 @@ export default function SantuarioVTT() {
     if (/digitando/i.test(m.text) && m.id === msgs[msgs.length - 1]?.id && Date.now() - (m.createdAt || m.ts) < 25000) {
       return (
         <div key={m.id} className="flex items-end gap-2">
-          <Face avatar={m.avatar} size={46} ring={m.color} />
+          <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
           <div className="wa-bubble-other animate-pulse px-3 py-2 text-sm text-amber-100" style={bubbleStyle(m.color)}>✍️ {m.author} digitando...</div>
         </div>
       );
@@ -675,7 +683,7 @@ export default function SantuarioVTT() {
       const points = m.text.match(/(\d+)\s*PONTOS/)?.[1] ?? '?';
       return (
         <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
-          <Face avatar={m.avatar} size={46} ring={m.color} />
+          <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
           <div className="roll-card max-w-[82%] p-3" style={bubbleStyle(m.color)}>
             <div className="flex items-center gap-2">
               <div className="relative h-16 w-16 shrink-0">
@@ -700,7 +708,7 @@ export default function SantuarioVTT() {
       : m.kind === 'dead' ? '💀 MORTO 💀' : null;
     return (
       <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
-        <Face avatar={m.avatar} size={46} ring={m.color} />
+        <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
         <div className={`${mine ? 'wa-bubble-me speech-bubble-me' : 'wa-bubble-other speech-bubble-other'} ${shout ? 'shout-bubble' : ''} max-w-[82%] px-3 py-2`}
           style={bubbleStyle(m.color)}>
           <div className="text-[11px] font-extrabold text-amber-200">
@@ -782,7 +790,7 @@ export default function SantuarioVTT() {
           {visibleChars.map((c) => (
             <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
               className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 ${c.id === active?.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
-              <Face avatar={c.avatar} size={26} ring={c.color} />
+              <Face avatar={c.avatar} size={26} ring={c.color} status={charStatus(c.hp, c.hpMax).id} />
               <span className="text-xs font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
               <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(tierForPoints(totalStats(c.attrs)))}`}>{tierForPoints(totalStats(c.attrs))}</span>
               <StatusBadge char={c} />
@@ -813,7 +821,7 @@ export default function SantuarioVTT() {
               <footer className="shrink-0 space-y-2.5 border-t border-slate-700/80 bg-[#0a1430]/95 p-3 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <Face avatar={active.avatar} size={46} ring={active.color} />
+                    <Face avatar={active.avatar} size={46} ring={active.color} status={charStatus(active.hp, active.hpMax).id} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-extrabold text-amber-200">{active.name}</span>
@@ -867,7 +875,7 @@ export default function SantuarioVTT() {
               <div className="space-y-3">
                 <div className="narrate-card p-4" style={{ borderRadius: 20 }}>
                   <div className="flex items-center gap-3">
-                    <Face avatar={active.avatar} size={64} ring={active.color} />
+                    <Face avatar={active.avatar} size={64} ring={active.color} status={charStatus(active.hp, active.hpMax).id} />
                     <div className="min-w-0">
                       <div className="truncate text-lg font-extrabold text-amber-100">{active.name}</div>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-200">
@@ -925,7 +933,7 @@ export default function SantuarioVTT() {
                   {visibleChars.map((c) => (
                     <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
                       className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left ${c.id === active.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
-                      <Face avatar={c.avatar} size={34} ring={c.color} />
+                      <Face avatar={c.avatar} size={34} ring={c.color} status={charStatus(c.hp, c.hpMax).id} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
                         <span className="block text-[11px] text-slate-300">{c.armorName} • {tierForPoints(totalStats(c.attrs))} • PV {c.hp}/{c.hpMax} • ✦ {c.cosmo}/{c.cosmoMax}</span>
