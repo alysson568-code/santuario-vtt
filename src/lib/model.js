@@ -20,7 +20,8 @@ export const DEFAULT_ATTRS = { F: 2, H: 2, V: 2, C: 1, A: 1, R: 2 };
 export const MAX_POINTS = 40;
 export const START_POINTS = 10;
 export const pvMax = (attrs) => Math.max(1, (attrs?.V || 0) * 5);
-export const paMax = (attrs) => Math.max(0, (attrs?.R || 0) * 3);
+export const NO_ARMOR = 'Sem armadura';
+export const paMax = (attrs, armorName) => armorName === NO_ARMOR ? 0 : Math.max(0, (attrs?.R || 0) * 3);
 export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
@@ -100,6 +101,7 @@ export function normalizeAttrs(attrs) {
 export function allowedArmors({ pts = 10, isNew = false, isGM = false, unlockSpecials = false, taken = new Set(), current = '' } = {}) {
   return ALL_ARMORS.filter((a) => {
     if (a.name === current) return true;
+    if (a.noArmor) return true; // sem armadura: vários ao mesmo tempo, sem minPts
     if (taken.has(a.name)) return false;
     if (a.specialOnly && !(isGM && unlockSpecials)) return false;
     if (isNew && !isGM) return a.tier === 'Bronze' && !a.specialOnly;
@@ -114,7 +116,7 @@ export function rollAction(char, type, die) {
   const attrs = normalizeAttrs(char?.attrs);
   const key = { attack: 'F', defense: 'A', dodge: 'H' }[type];
   if (!key) throw new RangeError('ação inválida');
-  if (type === 'defense' && !(Number(char?.armorHp) > 0)) return { blocked: 'armor', key };
+  if (type === 'defense' && (char?.armorName === NO_ARMOR || !(Number(char?.armorHp) > 0))) return { blocked: 'armor', key };
   if (attrs[key] <= 0) return { blocked: 'zero', key };
   const armorSpent = type === 'defense' ? 1 : 0;
   const bonus = attrs[key];
@@ -134,7 +136,7 @@ export function normalizeChar(c, idx = 0) {
   const isNpc = Boolean(c?.isNpc);
   const hpMax = clamp(Math.trunc(Number(c?.hpMax ?? c?.maxHp) || 10), 1, LIMITS.statMax);
   const cosmoMax = clamp(Math.trunc(Number(c?.cosmoMax ?? c?.maxCosmo) || 6), 0, LIMITS.statMax);
-  const armorMax = clamp(Math.trunc(Number(c?.armorMax) || 6), 0, LIMITS.statMax);
+  const armorMax = armor.noArmor ? 0 : clamp(Math.trunc(Number(c?.armorMax ?? 6) || 0), 0, LIMITS.statMax);
   const specialsIn = Array.isArray(c?.specials) ? c.specials : armor.specials;
   return {
     id: String(c?.id || `c_${idx}`).slice(0, 64),
@@ -151,7 +153,7 @@ export function normalizeChar(c, idx = 0) {
     hpMax,
     cosmo: clamp(Math.trunc(Number(c?.cosmo ?? cosmoMax)), 0, cosmoMax),
     cosmoMax,
-    armorHp: clamp(Math.trunc(Number(c?.armorHp ?? armorMax)), 0, armorMax),
+    armorHp: armor.noArmor ? 0 : clamp(Math.trunc(Number(c?.armorHp ?? armorMax)), 0, armorMax),
     armorMax,
     specials: [0, 1, 2].map((i) => String(specialsIn?.[i] || armor.specials[i] || `Golpe Especial ${i + 1}`).slice(0, 60)),
   };
@@ -186,6 +188,7 @@ export function validateChar(c) {
   if (n.hp > n.hpMax) errors.push('hp>hpMax');
   if (n.cosmo > n.cosmoMax) errors.push('cosmo>cosmoMax');
   if (n.armorHp > n.armorMax) errors.push('armorHp>armorMax');
+  if (n.armorName === NO_ARMOR && (n.armorHp !== 0 || n.armorMax !== 0)) errors.push('semArmaduraPA');
   if (!Array.isArray(n.specials) || n.specials.length !== 3 || n.specials.some((s) => typeof s !== 'string' || !s || s.length > 60)) errors.push('specials');
   return errors;
 }

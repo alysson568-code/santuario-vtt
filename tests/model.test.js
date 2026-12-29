@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
   allowedArmors, charStatus, mergeCharacters, mergeMessages, normalizeChar,
-  rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
+  NO_ARMOR, paMax, rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras: 88 (jogador 10/20/12, NPC 17 Bronze/19 Prata/10 Ouro)', () => {
-  assert.equal(ALL_ARMORS.length, 88);
+test('armaduras: 89 (jogador 11/20/12 c/ Sem armadura, NPC 17 Bronze/19 Prata/10 Ouro)', () => {
+  assert.equal(ALL_ARMORS.length, 89);
   const by = (t, npc) => ALL_ARMORS.filter((a) => a.tier === t && Boolean(a.specialOnly) === npc).length;
-  assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [10, 20, 12]);
+  assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [11, 20, 12]);
   assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [17, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
@@ -82,4 +82,22 @@ test('merge de fichas/mensagens e limpar tela append-only', () => {
   assert.deepEqual(msgs.map((m) => m.id), ['m2', 'm3']);
   assert.deepEqual(validateMsg({ ...msgs[1], createdAt: 3 }), []);
   assert.equal(serializeMsg(msgs[1]).text, 'depois');
+});
+
+test('sem armadura: PA 0, só Esquiva, vários ao mesmo tempo', () => {
+  assert.deepEqual(ARMOR_BY_NAME[NO_ARMOR].specials, ['Punho de Cosmo', 'Rajada de Cosmo', 'Explosão de Cosmo']);
+  assert.equal(paMax({ R: 5 }, NO_ARMOR), 0);
+  assert.equal(paMax({ R: 2 }, 'Pégaso'), 6);
+  const c = normalizeChar({ name: 'Treinando', armorName: NO_ARMOR, attrs: { F: 2, H: 2, V: 2, C: 2, A: 1, R: 5 }, armorHp: 9, armorMax: 15 });
+  assert.equal(c.armorHp, 0);
+  assert.equal(c.armorMax, 0);
+  assert.deepEqual(validateChar(serializeChar(c)), []);
+  assert.equal(rollAction(c, 'defense', 6).blocked, 'armor');
+  assert.equal(rollAction(c, 'dodge', 4).total, 6);
+  assert.equal(rollTechnique(c, 0, 4).total, 8); // 4+C2+2
+  // aparece p/ ficha nova e mesmo já havendo outro sem armadura (sem unicidade)
+  const nova = allowedArmors({ pts: 10, isNew: true, taken: new Set([NO_ARMOR]) });
+  assert.ok(nova.some((a) => a.name === NO_ARMOR));
+  const gm = allowedArmors({ pts: 10, isGM: true, unlockSpecials: true, taken: new Set([NO_ARMOR]) });
+  assert.ok(gm.some((a) => a.name === NO_ARMOR));
 });

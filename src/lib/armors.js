@@ -6,6 +6,19 @@ export const ARMOR_GROUPS = [
     "minPts": 10,
     "items": [
       {
+        "name": "Sem armadura",
+        "icon": "👕",
+        "color": "#94a3b8",
+        "minPts": 0,
+        "noArmor": true,
+        "myth": "Só o corpo e o cosmo: sem PA e sem Defesa, apenas Esquiva.",
+        "specials": [
+          "Punho de Cosmo",
+          "Rajada de Cosmo",
+          "Explosão de Cosmo"
+        ]
+      },
+      {
         "name": "Pégaso",
         "icon": "🪽",
         "color": "#38bdf8",

@@ -21,7 +21,7 @@ import {
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
   rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
-pvMax, paMax, } from './lib/model.js';
+pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
@@ -73,6 +73,13 @@ function Face({ avatar, size = 46, ring, status }) {
 }
 function ArmorEmblem({ armor, size = 38, broken = false }) {
   const a = armor || ALL_ARMORS[0];
+  if (a.noArmor) {
+    return <span className="urn-box shrink-0 inline-flex items-center justify-center relative"
+      style={{ width: size, height: Math.round(size * 1.875), borderRadius: 12, border: `2px dashed ${a.color}`, background: 'rgba(15,23,42,0.85)', fontSize: Math.round(size * 0.72) }}
+      title="Sem armadura — só o corpo e o cosmo">
+      <span>{a.icon}</span>
+    </span>;
+  }
   const src = (broken && ARMOR_BROKEN_IMAGES[a.name]) || ARMOR_IMAGES[a.name];
   if (src) {
     return <span className="tag-ouro tag-ouro-armor" style={{ borderRadius: 14, boxShadow: `0 0 18px ${a.color}88, 0 0 8px rgba(245,158,11,0.55)` }}><img src={src} alt={`Armadura de ${a.name}`} width={size} height={Math.round(size * 1.875)}
@@ -448,7 +455,7 @@ export default function SantuarioVTT() {
     const die = d6();
     const result = rollAction(active, type, die);
     if (result.blocked) {
-      charMsg(active, { kind: 'zero', text: result.blocked === 'armor' ? '⚠️ A armadura está quebrada! Sem Defesa — só Esquiva!' : `⚠️ ${pick(ZERO_MSGS[result.key] || ZERO_MSGS.F)}` });
+      charMsg(active, { kind: 'zero', text: result.blocked === 'armor' ? (active.armorName === NO_ARMOR ? '⚠️ Sem armadura não há Defesa — só Esquiva!' : '⚠️ A armadura está quebrada! Sem Defesa — só Esquiva!') : `⚠️ ${pick(ZERO_MSGS[result.key] || ZERO_MSGS.F)}` });
       sfx.alert();
       return;
     }
@@ -522,7 +529,7 @@ export default function SantuarioVTT() {
     const takenA = takenArmors(null);
     const armor = isNpc
       ? (ALL_ARMORS.filter((a) => a.specialOnly).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Belerofonte'])
-      : (ALL_ARMORS.slice(0, 10).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso']);
+      : (ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso']);
     setEditId(null);
     setForm({
       name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
@@ -551,7 +558,8 @@ export default function SantuarioVTT() {
     const allowed = allowedArmors({
       pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, taken: takenArmors(editId),
     });
-    const armor = pick(allowed.length ? allowed : ALL_ARMORS.slice(0, 10));
+    const pool = allowed.filter((a) => !a.noArmor);
+    const armor = pick(pool.length ? pool : ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor));
     setForm({
       ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
@@ -570,7 +578,7 @@ export default function SantuarioVTT() {
       isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed,
       hp: existing ? clamp(existing.hp, -1, pvMax(form.attrs)) : pvMax(form.attrs), hpMax: pvMax(form.attrs),
       cosmo: existing ? clamp(existing.cosmo, 0, form.cosmoMax) : form.cosmoMax, cosmoMax: form.cosmoMax,
-      armorHp: existing ? clamp(existing.armorHp, 0, paMax(form.attrs)) : paMax(form.attrs), armorMax: paMax(form.attrs),
+      armorHp: existing ? clamp(existing.armorHp, 0, paMax(form.attrs, form.armorName)) : paMax(form.attrs, form.armorName), armorMax: paMax(form.attrs, form.armorName),
       specials: form.specials,
       ownerId: existing?.ownerId || (form.isNpc ? null : playerId),
       ownerUid: existing?.ownerUid || (form.isNpc ? null : authUid),
@@ -579,7 +587,7 @@ export default function SantuarioVTT() {
       setActiveId(char.id);
       setModal(false);
       showNotice('Ficha salva.');
-      if (!existing) systemMsg(`✦ ${char.name} entrou no Santuário vestindo a Armadura de ${char.armorName}.`);
+      if (!existing) systemMsg(char.armorName === NO_ARMOR ? `✦ ${char.name} entrou no Santuário sem armadura, só com o próprio cosmo.` : `✦ ${char.name} entrou no Santuário vestindo a Armadura de ${char.armorName}.`);
     }
   };
   const deleteChar = (char) => {
@@ -860,7 +868,7 @@ export default function SantuarioVTT() {
                 <div className="grid grid-cols-4 gap-1.5">
                   <button type="button" disabled={!canControl(active)} onClick={() => setShowSpecials(true)} className="btn-arcano-gold rounded-full py-1.5 text-[11px] font-extrabold disabled:opacity-40"><Sparkles className="inline h-3.5 w-3.5" /> ESPECIAL</button>
                   <button type="button" disabled={!canControl(active)} onClick={() => performRoll('attack')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">⚔️ Golpe</button>
-                  <button type="button" disabled={!canControl(active) || active.armorHp <= 0} title={active.armorHp <= 0 ? 'Armadura quebrada: só Esquiva' : ''} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
+                  <button type="button" disabled={!canControl(active) || active.armorHp <= 0} title={active.armorName === NO_ARMOR ? 'Sem armadura: só Esquiva' : active.armorHp <= 0 ? 'Armadura quebrada: só Esquiva' : ''} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
                   <button type="button" disabled={!canControl(active)} onClick={() => performRoll('dodge')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">💨 Esquiva</button>
                 </div>
                 <form onSubmit={sendChat} className="flex items-center gap-2">
@@ -896,7 +904,7 @@ export default function SantuarioVTT() {
                     <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={72} broken={active.armorHp <= 0} /></div>
                   </div>
                   <div className="mt-2 text-xs text-slate-200">
-                    Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}
+                    {active.armorName === NO_ARMOR ? <><strong className="text-amber-200">Sem armadura</strong> — {activeArmor?.myth}</> : <>Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}</>}
                   </div>
                   <div className="mt-3">
                     <div className="flex justify-between text-[11px] font-bold text-slate-200">
@@ -919,7 +927,7 @@ export default function SantuarioVTT() {
                   ))}
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-xs font-extrabold text-amber-200">✦ Técnicas da Armadura</div>
+                  <div className="text-xs font-extrabold text-amber-200">✦ {active.armorName === NO_ARMOR ? 'Técnicas de Cosmo' : 'Técnicas da Armadura'}</div>
                   {active.specials.map((move, i) => (
                     <button key={move + i} type="button" disabled={!canControl(active) || active.cosmo < i + 1}
                       onClick={() => castTechnique(i)}
@@ -1080,11 +1088,11 @@ export default function SantuarioVTT() {
                 onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials] }); }}
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none">
                 {ARMOR_GROUPS.map((g) => {
-                  const items = formAllowed.filter((a) => a.tier === g.tier);
+                  const items = formAllowed.filter((a) => a.tier === g.tier && Boolean(a.specialOnly) === Boolean(g.specialOnly));
                   if (!items.length) return null;
                   return (
                     <optgroup key={g.label} label={g.label}>
-                      {items.map((a) => <option key={a.name} value={a.name}>{a.icon} {a.name} ({a.minPts}+ pts)</option>)}
+                      {items.map((a) => <option key={a.name} value={a.name}>{a.icon} {a.name}{a.noArmor ? ' (PA 0, só Esquiva)' : ` (${a.minPts}+ pts)`}</option>)}
                     </optgroup>
                   );
                 })}
@@ -1093,7 +1101,7 @@ export default function SantuarioVTT() {
             <div className="flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3">
               <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={56} />
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urna da Armadura</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{form.armorName === NO_ARMOR ? 'Sem urna' : 'Urna da Armadura'}</div>
                 <div className="truncate text-sm font-extrabold text-white">{form.armorName}</div>
                 <div className="mt-0.5 flex items-center gap-2">
                   <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(ARMOR_BY_NAME[form.armorName]?.tier)}`}>{ARMOR_BY_NAME[form.armorName]?.tier}</span>
@@ -1117,7 +1125,7 @@ export default function SantuarioVTT() {
             </div>
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="rounded-lg border border-emerald-800 bg-slate-900 px-2.5 py-2 text-center"><span className="text-slate-400">PV (V×5) </span><b className="text-emerald-300">{pvMax(form.attrs)}</b></div>
-              <div className="rounded-lg border border-amber-800 bg-slate-900 px-2.5 py-2 text-center"><span className="text-slate-400">PA (R×3) </span><b className="text-amber-300">{paMax(form.attrs)}</b></div>
+              <div className="rounded-lg border border-amber-800 bg-slate-900 px-2.5 py-2 text-center"><span className="text-slate-400">{form.armorName === NO_ARMOR ? 'PA (sem armadura) ' : 'PA (R×3) '}</span><b className="text-amber-300">{paMax(form.attrs, form.armorName)}</b></div>
               {[['cosmoMax', 'Cosmo Máx']].map(([field, label]) => (
                 <label key={field} className="space-y-1">
                   <span className="text-slate-400">{label}</span>
