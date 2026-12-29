@@ -53,7 +53,7 @@ function Face({ avatar, size = 46, ring }) {
   if (src) {
     return <img src={src} alt="" width={size} height={Math.round(size * 1.25)}
       className="inline-block shrink-0 object-cover align-[-4px]"
-      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 18%', boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
+      style={{ width: size, height: Math.round(size * 1.25), borderRadius: Math.max(6, Math.round(size * 0.22)), objectPosition: '50% 50%', boxShadow: `0 0 0 1.5px ${ring || 'rgba(252,211,77,0.8)'}, 0 0 10px rgba(245,158,11,0.5)` }} />;
   }
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-full bg-slate-900/80"
@@ -66,9 +66,9 @@ function ArmorEmblem({ armor, size = 38 }) {
   const a = armor || ALL_ARMORS[0];
   const src = ARMOR_IMAGES[a.name];
   if (src) {
-    return <img src={src} alt={`Armadura de ${a.name}`} width={size} height={size}
+    return <img src={src} alt={`Armadura de ${a.name}`} width={size} height={Math.round(size * 1.875)}
       className="urn-box shrink-0 object-cover"
-      style={{ width: size, height: size, borderRadius: 12, border: '2px solid rgba(252,211,77,0.85)', boxShadow: `0 0 14px ${a.color}66` }}
+      style={{ width: size, height: Math.round(size * 1.875), borderRadius: 12, border: '2px solid rgba(252,211,77,0.85)', boxShadow: `0 0 14px ${a.color}66` }}
       title={`Armadura de ${a.name}`} />;
   }
   return (
@@ -836,7 +836,7 @@ export default function SantuarioVTT() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <ArmorEmblem armor={activeArmor} size={92} />
+                    <ArmorEmblem armor={activeArmor} size={62} />
                     <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
                   </div>
                 </div>
@@ -876,7 +876,7 @@ export default function SantuarioVTT() {
                         <StatusBadge char={active} always />
                       </div>
                     </div>
-                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={88} /></div>
+                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={72} /></div>
                   </div>
                   <div className="mt-2 text-xs text-slate-200">
                     Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}
@@ -1066,7 +1066,7 @@ export default function SantuarioVTT() {
               </select>
             </div>
             <div className="flex items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-900/90 p-3">
-              <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={76} />
+              <ArmorEmblem armor={ARMOR_BY_NAME[form.armorName]} size={56} />
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Urna da Armadura</div>
                 <div className="truncate text-sm font-extrabold text-white">{form.armorName}</div>
