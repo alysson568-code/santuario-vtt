@@ -418,8 +418,8 @@ export default function SantuarioVTT() {
     const prev = charStatus(prevHp, char.hpMax);
     const next = charStatus(nextHp, char.hpMax);
     if (prev.level === next.level) return;
-    if (next.id === 'morto') charMsg(char, { kind: 'dead', avatar: '💀', text: `${pick(LIFE_PHRASES.dead)}\n☠️ MORTO ☠️` });
-    else if (next.id === 'desmaiado') charMsg(char, { kind: 'ko', avatar: '😵', text: `${pick(LIFE_PHRASES.fainted)}\n⚠️ DESMAIADO ⚠️` });
+    if (next.id === 'morto') charMsg(char, { kind: 'dead', text: `${pick(LIFE_PHRASES.dead)}\n☠️ MORTO ☠️` });
+    else if (next.id === 'desmaiado') charMsg(char, { kind: 'ko', text: `${pick(LIFE_PHRASES.fainted)}\n⚠️ DESMAIADO ⚠️` });
     else if (prevHp <= 0 && nextHp >= 1) charMsg(char, { kind: 'revive', text: `${pick(LIFE_PHRASES.revived)}\n🌟 LEVANTOU 🌟` });
     else if (next.level > prev.level) charMsg(char, { kind: 'zero', text: `${next.icon} Status: ${next.label}! (PV ${nextHp}/${char.hpMax})` });
   };
