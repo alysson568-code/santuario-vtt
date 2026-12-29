@@ -14,6 +14,7 @@ body {
   overflow: hidden;
 }
 
+.font-grega { font-family: Cinzel, Georgia, serif; }
 .font-diablo {
   font-family: Georgia, "Times New Roman", serif;
 }

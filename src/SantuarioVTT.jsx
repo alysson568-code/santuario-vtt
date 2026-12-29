@@ -681,8 +681,8 @@ export default function SantuarioVTT() {
               <div className="relative h-16 w-16 shrink-0">
                 <img src={DICE_IMAGE} alt="" className="h-16 w-16 rounded-xl object-cover"
                   style={m.kind === 'crit' ? { filter: 'hue-rotate(-55deg) saturate(1.6)' } : undefined} />
-                <span className="absolute text-2xl font-black text-white"
-                  style={{ left: '37%', top: '57%', transform: 'translate(-50%, -50%)', textShadow: '0 0 8px rgba(69,26,3,0.95), 0 1px 3px rgba(69,26,3,0.95)' }}>{points}</span>
+                <span className="font-grega absolute text-[28px] font-black leading-none text-white"
+                  style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)', textShadow: '0 0 8px rgba(69,26,3,0.95), 0 1px 3px rgba(69,26,3,0.95)' }}>{points}</span>
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-amber-200">{m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}</div>
