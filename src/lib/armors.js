@@ -515,16 +515,16 @@ export const ARMOR_GROUPS = [
     ]
   },
   {
-    "label": "Especiais (GM/NPC)",
-    "tier": "Especial",
-    "minPts": 28,
+    "label": "Bronze (NPC)",
+    "tier": "Bronze",
+    "minPts": 10,
     "specialOnly": true,
     "items": [
       {
         "name": "Belerofonte",
         "icon": "🐴",
         "color": "#64748b",
-        "minPts": 28,
+        "minPts": 10,
         "myth": "Sombra do corcel negro.",
         "specials": [
           "Meteoro Negro",
@@ -536,7 +536,7 @@ export const ARMOR_GROUPS = [
         "name": "Cólquida",
         "icon": "🐉",
         "color": "#22c55e",
-        "minPts": 28,
+        "minPts": 10,
         "myth": "Dragão negro que guardava o velocino de ouro.",
         "specials": [
           "Cólera do Dragão Negro",
@@ -548,7 +548,7 @@ export const ARMOR_GROUPS = [
         "name": "Cicno",
         "icon": "🦢",
         "color": "#38bdf8",
-        "minPts": 28,
+        "minPts": 10,
         "myth": "Cisne negro de gelo eterno.",
         "specials": [
           "Pó de Diamante Negro",
@@ -560,7 +560,7 @@ export const ARMOR_GROUPS = [
         "name": "Equidna",
         "icon": "🐍",
         "color": "#a855f7",
-        "minPts": 28,
+        "minPts": 10,
         "myth": "Mãe dos monstros, serpente de correntes vivas.",
         "specials": [
           "Correntes da Equidna",
@@ -572,7 +572,7 @@ export const ARMOR_GROUPS = [
         "name": "Éthon",
         "icon": "🔥",
         "color": "#ef4444",
-        "minPts": 28,
+        "minPts": 10,
         "myth": "Fênix negra renascida das chamas do inferno.",
         "specials": [
           "Ave Fênix Negra",
@@ -581,10 +581,162 @@ export const ARMOR_GROUPS = [
         ]
       },
       {
+        "name": "Sapo",
+        "icon": "🐸",
+        "color": "#4d7c0f",
+        "minPts": 10,
+        "myth": "Espectro bizarro das margens do Aqueronte.",
+        "specials": [
+          "Chute Esmagador",
+          "Salto do Pântano",
+          "Língua Venenosa"
+        ]
+      },
+      {
+        "name": "Verme",
+        "icon": "🪱",
+        "color": "#a16207",
+        "minPts": 10,
+        "myth": "Tentáculos que brotam da terra dos mortos.",
+        "specials": [
+          "Tentáculos do Verme",
+          "Abraço da Terra",
+          "Devorar"
+        ]
+      },
+      {
+        "name": "Morcego",
+        "icon": "🦇",
+        "color": "#6d28d9",
+        "minPts": 10,
+        "myth": "Sonar do pesadelo nas trevas eternas.",
+        "specials": [
+          "Sonar do Pesadelo",
+          "Voo Cego",
+          "Presas da Noite"
+        ]
+      },
+      {
+        "name": "Cait Sith",
+        "icon": "🐈‍⬛",
+        "color": "#334155",
+        "minPts": 10,
+        "myth": "Gato das fadas sombrias do submundo.",
+        "specials": [
+          "Garras do Cait Sith",
+          "Passo Silencioso",
+          "Olhos do Abismo"
+        ]
+      },
+      {
+        "name": "Sylph",
+        "icon": "🧚",
+        "color": "#38bdf8",
+        "minPts": 10,
+        "myth": "Espírito do vento a serviço de Hades.",
+        "specials": [
+          "Ventos do Norte",
+          "Lâmina de Ar",
+          "Redemoinho Negro"
+        ]
+      },
+      {
+        "name": "Dullahan",
+        "icon": "🎃",
+        "color": "#f97316",
+        "minPts": 10,
+        "myth": "Cavaleiro sem cabeça que anuncia a morte.",
+        "specials": [
+          "Grito do Dullahan",
+          "Chicote de Ossos",
+          "Cavalgada Fúnebre"
+        ]
+      },
+      {
+        "name": "Elfo",
+        "icon": "🧝",
+        "color": "#22c55e",
+        "minPts": 10,
+        "myth": "Elfo caído das florestas do inferno.",
+        "specials": [
+          "Flecha Sombria",
+          "Passo da Floresta Morta",
+          "Veneno Élfico"
+        ]
+      },
+      {
+        "name": "Górgona",
+        "icon": "🐍",
+        "color": "#65a30d",
+        "minPts": 10,
+        "myth": "Olhar que petrifica os vivos.",
+        "specials": [
+          "Olhar Petrificante",
+          "Serpentes Vivas",
+          "Veneno da Górgona"
+        ]
+      },
+      {
+        "name": "Deep",
+        "icon": "🌑",
+        "color": "#1e293b",
+        "minPts": 10,
+        "myth": "Fragrância profunda que apaga os sentidos.",
+        "specials": [
+          "Fragrância Profunda",
+          "Névoa Negra",
+          "Sono Eterno"
+        ]
+      },
+      {
+        "name": "Ciclope",
+        "icon": "👁️",
+        "color": "#b45309",
+        "minPts": 10,
+        "myth": "Gigante de um olho só, força bruta do inferno.",
+        "specials": [
+          "Abraço de Gigante",
+          "Punho Sísmico",
+          "Fúria do Ciclope"
+        ]
+      },
+      {
+        "name": "Kagebōshi",
+        "icon": "👤",
+        "color": "#475569",
+        "minPts": 10,
+        "myth": "Sombra viva que imita o inimigo.",
+        "specials": [
+          "Sombra Imitadora",
+          "Passo Sem Som",
+          "Lâmina Oculta"
+        ]
+      },
+      {
+        "name": "Esqueleto",
+        "icon": "💀",
+        "color": "#e2e8f0",
+        "minPts": 10,
+        "myth": "Soldado raso do exército de Hades.",
+        "specials": [
+          "Foice do Esqueleto",
+          "Grande Flato",
+          "Marcha dos Mortos"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Prata (NPC)",
+    "tier": "Prata",
+    "minPts": 20,
+    "specialOnly": true,
+    "items": [
+      {
         "name": "Dubhe Alfa",
         "icon": "🐉",
         "color": "#38bdf8",
-        "minPts": 30,
+        "minPts": 20,
         "myth": "Estrela principal da Ursa Maior.",
         "specials": [
           "Trovão de Odin",
@@ -592,6 +744,230 @@ export const ARMOR_GROUPS = [
           "Fúria Polar"
         ]
       },
+      {
+        "name": "Merak Beta",
+        "icon": "🐯",
+        "color": "#f59e0b",
+        "minPts": 20,
+        "myth": "Tigre de presas de gelo de Asgard.",
+        "specials": [
+          "Garras do Tigre",
+          "Presas de Gelo",
+          "Rugido Polar"
+        ]
+      },
+      {
+        "name": "Phecda Gama",
+        "icon": "🐍",
+        "color": "#06b6d4",
+        "minPts": 20,
+        "myth": "Serpente de Midgard das profundezas.",
+        "specials": [
+          "Veneno de Midgard",
+          "Abraço da Serpente",
+          "Presas do Abismo"
+        ]
+      },
+      {
+        "name": "Megrez Delta",
+        "icon": "💎",
+        "color": "#a78bfa",
+        "minPts": 20,
+        "myth": "Ametista que sela almas em cristal.",
+        "specials": [
+          "Prisão de Ametista",
+          "Cristal Violeta",
+          "Selo de Odin"
+        ]
+      },
+      {
+        "name": "Alioth Épsilon",
+        "icon": "🐺",
+        "color": "#94a3b8",
+        "minPts": 20,
+        "myth": "Lobo das neves eternas de Asgard.",
+        "specials": [
+          "Garras do Lobo",
+          "Uivo Glacial",
+          "Caçada Polar"
+        ]
+      },
+      {
+        "name": "Mizar Zeta",
+        "icon": "🐴",
+        "color": "#e2e8f0",
+        "minPts": 20,
+        "myth": "Tigre branco de Asgard, estrela gêmea.",
+        "specials": [
+          "Garras Brancas",
+          "Salto do Tigre",
+          "Neve Sangrenta"
+        ]
+      },
+      {
+        "name": "Benetnash Eta",
+        "icon": "🐉",
+        "color": "#ef4444",
+        "minPts": 20,
+        "myth": "Dragão de duas cabeças, chamas negras.",
+        "specials": [
+          "Chamas Negras",
+          "Ira do Dragão",
+          "Crucificação Ansata"
+        ]
+      },
+      {
+        "name": "Papillon",
+        "icon": "🦋",
+        "color": "#c084fc",
+        "minPts": 20,
+        "myth": "Borboleta sinistra que encanta e mata.",
+        "specials": [
+          "Erupção Horrenda",
+          "Fios de Seda",
+          "Encantamento Mortal"
+        ]
+      },
+      {
+        "name": "Esfinge",
+        "icon": "🦁",
+        "color": "#d97706",
+        "minPts": 20,
+        "myth": "Balança da maldição que pesa a alma.",
+        "specials": [
+          "Balança da Maldição",
+          "Rugido da Esfinge",
+          "Sentença do Deserto"
+        ]
+      },
+      {
+        "name": "Basilisco",
+        "icon": "🐍",
+        "color": "#16a34a",
+        "minPts": 20,
+        "myth": "Voo do extermínio, olhar que mata.",
+        "specials": [
+          "Voo do Extermínio",
+          "Olhar do Basilisco",
+          "Veneno Real"
+        ]
+      },
+      {
+        "name": "Minotauro",
+        "icon": "🐂",
+        "color": "#92400e",
+        "minPts": 20,
+        "myth": "Machado esmagador do labirinto infernal.",
+        "specials": [
+          "Grandioso Machado Esmagador",
+          "Investida do Minotauro",
+          "Fúria do Labirinto"
+        ]
+      },
+      {
+        "name": "Harpia",
+        "icon": "🦅",
+        "color": "#7c3aed",
+        "minPts": 20,
+        "myth": "Garras que rasgam o céu do inferno.",
+        "specials": [
+          "Garras da Harpia",
+          "Voo Rasante",
+          "Grito Infernal"
+        ]
+      },
+      {
+        "name": "Alrune",
+        "icon": "🌸",
+        "color": "#db2777",
+        "minPts": 20,
+        "myth": "Flor sangrenta, guilhotina de pétalas.",
+        "specials": [
+          "Guilhotina da Flor Sangrenta",
+          "Pétalas Mortais",
+          "Raízes do Inferno"
+        ]
+      },
+      {
+        "name": "Balron",
+        "icon": "⚖️",
+        "color": "#7e22ce",
+        "minPts": 20,
+        "myth": "Chicote que julga e pune os mortos.",
+        "specials": [
+          "Chicote de Balron",
+          "Julgamento Final",
+          "Chamas da Punição"
+        ]
+      },
+      {
+        "name": "Aqueronte",
+        "icon": "⛵",
+        "color": "#0ea5e9",
+        "minPts": 20,
+        "myth": "Barqueiro do rio dos mortos.",
+        "specials": [
+          "Remo do Aqueronte",
+          "Correnteza da Morte",
+          "Travessia Final"
+        ]
+      },
+      {
+        "name": "Golem",
+        "icon": "🗿",
+        "color": "#78716c",
+        "minPts": 20,
+        "myth": "Colosso de pedra do submundo.",
+        "specials": [
+          "Punho de Pedra",
+          "Muralha do Golem",
+          "Terremoto Infernal"
+        ]
+      },
+      {
+        "name": "Troll",
+        "icon": "👹",
+        "color": "#65a30d",
+        "minPts": 20,
+        "myth": "Brutamontes das cavernas do inferno.",
+        "specials": [
+          "Clava do Troll",
+          "Pele de Pedra",
+          "Fúria Cega"
+        ]
+      },
+      {
+        "name": "Licaon",
+        "icon": "🐺",
+        "color": "#57534e",
+        "minPts": 20,
+        "myth": "Lobo faminto das prisões infernais.",
+        "specials": [
+          "Presas do Licaon",
+          "Caçada Infernal",
+          "Uivo da Fome"
+        ]
+      },
+      {
+        "name": "Besouro Mortal",
+        "icon": "🪲",
+        "color": "#365314",
+        "minPts": 20,
+        "myth": "Carapaça negra que esmaga sem piedade.",
+        "specials": [
+          "Conta Comigo",
+          "Carapaça Mortal",
+          "Esmagamento"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Ouro (NPC)",
+    "tier": "Ouro",
+    "minPts": 30,
+    "specialOnly": true,
+    "items": [
       {
         "name": "Dragão Marinho",
         "icon": "🐲",
@@ -605,6 +981,78 @@ export const ARMOR_GROUPS = [
         ]
       },
       {
+        "name": "Scylla",
+        "icon": "🐙",
+        "color": "#f97316",
+        "minPts": 30,
+        "myth": "Seis feras marinhas num só general.",
+        "specials": [
+          "Seis Feras de Scylla",
+          "Tentáculos do Abismo",
+          "Fúria dos Mares"
+        ]
+      },
+      {
+        "name": "Chrysaor",
+        "icon": "⚔️",
+        "color": "#eab308",
+        "minPts": 30,
+        "myth": "Lança de ouro que perfura qualquer defesa.",
+        "specials": [
+          "Lança de Chrysaor",
+          "Estocada Dourada",
+          "Maré de Ouro"
+        ]
+      },
+      {
+        "name": "Sirene",
+        "icon": "🧜",
+        "color": "#ec4899",
+        "minPts": 30,
+        "myth": "Canto mortal que arrasta almas ao fundo.",
+        "specials": [
+          "Sinfonia da Morte",
+          "Canto da Sirene",
+          "Clímax Final"
+        ]
+      },
+      {
+        "name": "Lyumnades",
+        "icon": "🦎",
+        "color": "#22d3ee",
+        "minPts": 30,
+        "myth": "Salamandra que lê o coração do inimigo.",
+        "specials": [
+          "Ilusão de Lyumnades",
+          "Rosto Amado",
+          "Chamas do Coração"
+        ]
+      },
+      {
+        "name": "Kraken",
+        "icon": "🦑",
+        "color": "#0891b2",
+        "minPts": 30,
+        "myth": "Tentáculos que afundam frotas inteiras.",
+        "specials": [
+          "Tentáculos do Kraken",
+          "Abraço do Abismo",
+          "Pressão das Profundezas"
+        ]
+      },
+      {
+        "name": "Hipocampo",
+        "icon": "🐴",
+        "color": "#38bdf8",
+        "minPts": 30,
+        "myth": "Cavalo marinho, punho que quebra o ar.",
+        "specials": [
+          "Punho de Hipocampo",
+          "Voo do Cavalo Marinho",
+          "Onda Esmagadora"
+        ]
+      },
+      {
         "name": "Wyvern",
         "icon": "🐉",
         "color": "#7e22ce",
@@ -614,6 +1062,30 @@ export const ARMOR_GROUPS = [
           "Greatest Caution",
           "Voo do Submundo",
           "Sentença"
+        ]
+      },
+      {
+        "name": "Garuda",
+        "icon": "🦅",
+        "color": "#9333ea",
+        "minPts": 30,
+        "myth": "Juiz do inferno, ilusão galáctica.",
+        "specials": [
+          "Ilusão Galáctica",
+          "Voo de Garuda",
+          "Sentença Celeste"
+        ]
+      },
+      {
+        "name": "Grifo",
+        "icon": "🦁",
+        "color": "#a855f7",
+        "minPts": 30,
+        "myth": "Juiz supremo, marionete cósmica.",
+        "specials": [
+          "Marionete Cósmica",
+          "Voo das Plumas Gigantes",
+          "Sentença Suprema"
         ]
       }
     ]

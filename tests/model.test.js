@@ -7,10 +7,11 @@ import {
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras: 50 (10 Bronze, 20 Prata, 12 Ouro, 8 Especiais)', () => {
-  assert.equal(ALL_ARMORS.length, 50);
-  const by = (t) => ALL_ARMORS.filter((a) => a.tier === t).length;
-  assert.deepEqual([by('Bronze'), by('Prata'), by('Ouro'), by('Especial')], [10, 20, 12, 8]);
+test('armaduras: 88 (jogador 10/20/12, NPC 17 Bronze/19 Prata/10 Ouro)', () => {
+  assert.equal(ALL_ARMORS.length, 88);
+  const by = (t, npc) => ALL_ARMORS.filter((a) => a.tier === t && Boolean(a.specialOnly) === npc).length;
+  assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [10, 20, 12]);
+  assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [17, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
 });
