@@ -26,6 +26,7 @@ import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
+import { ARMOR_BROKEN_IMAGES } from './lib/armorBrokenImages.js';
 import { DICE_IMAGE } from './lib/diceImage.js';
 import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
 
@@ -70,9 +71,9 @@ function Face({ avatar, size = 46, ring, status }) {
     </span>
   );
 }
-function ArmorEmblem({ armor, size = 38 }) {
+function ArmorEmblem({ armor, size = 38, broken = false }) {
   const a = armor || ALL_ARMORS[0];
-  const src = ARMOR_IMAGES[a.name];
+  const src = (broken && ARMOR_BROKEN_IMAGES[a.name]) || ARMOR_IMAGES[a.name];
   if (src) {
     return <span className="tag-ouro tag-ouro-armor" style={{ borderRadius: 14, boxShadow: `0 0 18px ${a.color}88, 0 0 8px rgba(245,158,11,0.55)` }}><img src={src} alt={`Armadura de ${a.name}`} width={size} height={Math.round(size * 1.875)}
       className="urn-box shrink-0 object-cover"
@@ -852,7 +853,7 @@ export default function SantuarioVTT() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <ArmorEmblem armor={activeArmor} size={62} />
+                    <ArmorEmblem armor={activeArmor} size={62} broken={active.armorHp <= 0} />
                     <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
                   </div>
                 </div>
@@ -892,7 +893,7 @@ export default function SantuarioVTT() {
                         <StatusBadge char={active} always />
                       </div>
                     </div>
-                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={72} /></div>
+                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={72} broken={active.armorHp <= 0} /></div>
                   </div>
                   <div className="mt-2 text-xs text-slate-200">
                     Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}
