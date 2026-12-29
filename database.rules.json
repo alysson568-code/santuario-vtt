@@ -209,7 +209,7 @@
           ".write": false
         },
         "sceneId": {
-          ".validate": "newData.isString() && (newData.val() === 'santuario' || newData.val() === 'vulcao' || newData.val() === 'asgard' || newData.val() === 'poseidon' || newData.val() === 'hades' || newData.val() === 'doze-casas')",
+          ".validate": "newData.isString() && (newData.val() === 'santuario' || newData.val() === 'vulcao' || newData.val() === 'asgard' || newData.val() === 'poseidon' || newData.val() === 'hades' || newData.val() === 'doze-casas' || newData.val() === 'rodorio')",
           ".write": "auth != null"
         },
         "schemaVersion": {
