@@ -123,6 +123,21 @@ export function rollAction(char, type, die) {
   const bonus = attrs[key];
   return { die, total: die + bonus, armorSpent, key };
 }
+// Testes do universo CDZ (nomes curtos; explicação pequena no painel).
+// Dificuldade é da narrativa: o cartão mostra o total e o narrador compara.
+// Sem custo de Cosmo/PA. 1 = erro crítico (sem malefício); 6 é só total alto.
+export const TESTS = [
+  { id: 'sentir', icon: '👁️', name: 'Sentir', key: 'C', desc: 'Sentir o cosmo' },
+  { id: 'ocultar', icon: '🌑', name: 'Ocultar', key: 'H', desc: 'esconder o cosmo' },
+  { id: 'mental', icon: '🌀', name: 'Mental', key: 'C', desc: 'resistir à mente' },
+  { id: 'suportar', icon: '💪', name: 'Suportar', key: 'V', desc: 'Veneno / Temperatura / pressão' },
+];
+export function rollTest(char, testId, die) {
+  const test = TESTS.find((t) => t.id === testId);
+  if (!test) throw new RangeError('teste inválido');
+  const attrs = normalizeAttrs(char?.attrs);
+  return { die, total: die + attrs[test.key], key: test.key, test };
+}
 export function techniqueCost(index) { return index + 1; }
 export function rollTechnique(char, index, die) {
   const cost = techniqueCost(index);

@@ -19,7 +19,7 @@ import {
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canManageChar, canSeeChar, generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
-  rollAction, rollTechnique, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
+  TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
@@ -278,6 +278,7 @@ export default function SantuarioVTT() {
   const [hasOlder, setHasOlder] = useState(false);
   const [text, setText] = useState(() => { try { return localStorage.getItem(`santuario_vtt_draft_${getRoomFromUrl()}`) || ''; } catch { return ''; } });
   const [showSpecials, setShowSpecials] = useState(false);
+  const [showTests, setShowTests] = useState(false);
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -561,6 +562,21 @@ export default function SantuarioVTT() {
       return;
     }
     charMsg(active, { kind: 'roll', avatar: '🎲', text: `🎲 1d6\n${die} PONTOS` });
+    sfx.dice();
+  };
+  // Teste CDZ: sem custo; dificuldade é da narrativa (narrador compara o total).
+  const performTest = (testId) => {
+    if (!active || !canControl(active)) return;
+    setShowTests(false);
+    const die = d6();
+    const result = rollTest(active, testId, die);
+    const label = `${result.test.icon} ${result.test.name}`;
+    if (die === 1) {
+      charMsg(active, { kind: 'crit', text: `${label}\n❌ ERRO CRÍTICO ❌\n${result.total} PONTOS` });
+      sfx.crit();
+      return;
+    }
+    charMsg(active, { kind: 'roll', text: `${label}\n${result.total} PONTOS` });
     sfx.dice();
   };
   const sendChat = (e) => {
@@ -927,11 +943,12 @@ export default function SantuarioVTT() {
                     <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  <button type="button" disabled={!canControl(active)} onClick={() => setShowSpecials(true)} className="btn-arcano-gold rounded-full py-1.5 text-[11px] font-extrabold disabled:opacity-40"><Sparkles className="inline h-3.5 w-3.5" /> ESPECIAL</button>
-                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('attack')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">⚔️ Golpe</button>
-                  <button type="button" disabled={!canControl(active) || active.armorHp <= 0} title={active.armorName === NO_ARMOR ? 'Sem armadura: só Esquiva' : active.armorHp <= 0 ? 'Armadura quebrada: só Esquiva' : ''} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
-                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('dodge')} className="btn-arcano rounded-full py-1.5 text-[11px] font-bold disabled:opacity-40">💨 Esquiva</button>
+                <div className="grid grid-cols-5 gap-1.5">
+                  <button type="button" disabled={!canControl(active)} onClick={() => setShowSpecials(true)} className="btn-arcano-gold rounded-full py-1.5 text-[10px] font-extrabold disabled:opacity-40"><Sparkles className="inline h-3.5 w-3.5" /> ESPECIAL</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('attack')} className="btn-arcano rounded-full py-1.5 text-[10px] font-bold disabled:opacity-40">⚔️ Golpe</button>
+                  <button type="button" disabled={!canControl(active) || active.armorHp <= 0} title={active.armorName === NO_ARMOR ? 'Sem armadura: só Esquiva' : active.armorHp <= 0 ? 'Armadura quebrada: só Esquiva' : ''} onClick={() => performRoll('defense')} className="btn-arcano rounded-full py-1.5 text-[10px] font-bold disabled:opacity-40"><Shield className="inline h-3.5 w-3.5" /> Defesa</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => performRoll('dodge')} className="btn-arcano rounded-full py-1.5 text-[10px] font-bold disabled:opacity-40">💨 Esquiva</button>
+                  <button type="button" disabled={!canControl(active)} onClick={() => setShowTests(true)} className="btn-arcano rounded-full py-1.5 text-[10px] font-bold disabled:opacity-40">🎲 Testes</button>
                 </div>
                 <form onSubmit={sendChat} className="flex items-center gap-2">
                   <button type="button" disabled={!canControl(active)} onClick={rollPlainD6} className="btn-arcano flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg disabled:opacity-40" title="Rolar 1d6"><Dices className="h-5 w-5" /></button>
@@ -1061,6 +1078,30 @@ export default function SantuarioVTT() {
               </button>
             ))}
             <button type="button" onClick={() => setShowSpecials(false)} className="w-full rounded-xl bg-slate-800 py-2 text-xs font-bold text-slate-300">Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {showTests && active && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Testes">
+          <div className="w-full max-w-sm space-y-3 rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-amber-300">🎲 Testes</h3>
+                <p className="text-[10px] text-slate-400">Dificuldade é da narrativa — o narrador compara o total.</p>
+              </div>
+              <button type="button" onClick={() => setShowTests(false)} className="h-7 w-7 shrink-0 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {TESTS.map((t) => (
+                <button key={t.id} type="button" onClick={() => performTest(t.id)}
+                  className="rounded-xl border border-amber-400/50 bg-slate-900 p-3 text-left text-white">
+                  <span className="block text-sm font-bold">{t.icon} {t.name}</span>
+                  <span className="mt-0.5 block text-[9px] leading-tight text-slate-400">{t.desc}</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setShowTests(false)} className="w-full rounded-xl bg-slate-800 py-2 text-xs font-bold text-slate-300">Cancelar</button>
           </div>
         </div>
       )}

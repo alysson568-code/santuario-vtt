@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
   allowedArmors, canControlChar, canManageChar, canSeeChar, charStatus, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
-  NO_ARMOR, paMax, rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
+  NO_ARMOR, TESTS, paMax, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
@@ -184,4 +184,20 @@ test('ordem da cena: NPCs primeiro da esquerda para a direita, depois jogadores'
     mk('x4', 'NPC D', { isNpc: true, avatar: 'c56' }),
   ]);
   assert.deepEqual(comData.map((c) => c.name), ['NPC C', 'NPC D', 'NPC A', 'NPC B']);
+});
+
+test('testes CDZ: nomes curtos, 1d6+atributo, sem custo', () => {
+  assert.deepEqual(TESTS.map((t) => [t.name, t.key]), [
+    ['Sentir', 'C'], ['Ocultar', 'H'],
+    ['Mental', 'C'], ['Suportar', 'V'],
+  ]);
+  const c = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', attrs: { F: 2, H: 3, V: 2, C: 1, A: 1, R: 1 }, cosmo: 4, armorHp: 3 });
+  assert.equal(rollTest(c, 'sentir', 6).total, 7); // 6+C1 (total alto, sem banner especial)
+  assert.equal(rollTest(c, 'ocultar', 4).total, 7); // 4+H3
+  assert.equal(rollTest(c, 'suportar', 1).total, 3); // 1+V2 (erro crítico no cartão)
+  assert.equal(rollTest(c, 'mental', 5).total, 6); // 5+C1
+  assert.equal(TESTS[0].desc, 'Sentir o cosmo');
+  assert.equal(c.cosmo, 4); // sem custo de Cosmo/PA
+  assert.equal(c.armorHp, 3);
+  assert.throws(() => rollTest(c, 'furtividade', 4), RangeError);
 });
