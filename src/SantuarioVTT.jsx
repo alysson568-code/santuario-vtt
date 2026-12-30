@@ -17,9 +17,9 @@ import {
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
-  canControlChar, canManageChar, generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
+  canControlChar, canManageChar, canSeeChar, generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
-  rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
+  rollAction, rollTechnique, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
@@ -93,6 +93,57 @@ function ArmorEmblem({ armor, size = 38, broken = false }) {
       title={`Armadura de ${a.name}`}>
       <span>{a.icon}</span>
     </span>
+  );
+}
+// Chip da cena em moldura templo (aprovado no mockup v4): frontão +
+// coluninhas, rosto e totem em caixas do MESMO tamanho juntinhas com
+// divisor dourado, contain sem cortar o topo. Sem armadura = foto
+// única centralizada sobre fundo de cosmo, sem caixa nem texto.
+// Armadura quebrada (PA 0) mostra o totem quebrado; rosto segue o
+// status de PV; NPC oculto ganha 🙈 (só o GM o vê); ativo brilha.
+function faceSrc(avatar, status) {
+  const variant = status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
+    : FACE_STATUS_IMAGES[status]?.[avatar];
+  return variant || FACE_IMAGES[avatar] || null;
+}
+function SceneChip({ char, active, onClick }) {
+  const st = charStatus(char.hp, char.hpMax);
+  const armor = ARMOR_BY_NAME[char.armorName];
+  const noArmor = !armor || armor.noArmor || char.armorName === NO_ARMOR;
+  const broken = !noArmor && char.armorHp <= 0;
+  const fSrc = faceSrc(char.avatar, st.id);
+  const aSrc = noArmor ? null : ((broken && ARMOR_BROKEN_IMAGES[armor.name]) || ARMOR_IMAGES[armor.name] || null);
+  const faceImg = fSrc
+    ? <img src={fSrc} alt="" draggable="false" style={{ filter: st.id === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined }} />
+    : <span className="chip-foto-emoji" aria-hidden="true">{char.avatar}</span>;
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      title={`${char.name}${char.isNpc ? ' (NPC)' : ''}${char.hidden ? ' — oculto 🙈' : ''} · PV ${char.hp}/${char.hpMax}${noArmor ? '' : ` · Armadura de ${armor.name}${broken ? ' (quebrada)' : ''}`}`}
+      className={`chip-templo${active ? ' chip-templo-ativo' : ''}${char.hidden ? ' chip-templo-oculto' : ''}`}>
+      <svg className="chip-frontao" viewBox="0 0 78 14" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="1,13 39,1.5 77,13" fill="none" strokeWidth="1.6" />
+        <polyline points="6,13 39,4.5 72,13" fill="none" strokeWidth="0.8" opacity="0.7" />
+        <rect x="36.4" y="6.4" width="5.2" height="5.2" transform="rotate(45 39 9)" />
+      </svg>
+      <span className="chip-corpo">
+        <span className="chip-coluna" aria-hidden="true" />
+        {noArmor ? (
+          <span className="chip-foto-unica">{faceImg}</span>
+        ) : (
+          <span className="chip-fotos">
+            <span className="chip-foto">{faceImg}</span>
+            <span className="chip-foto chip-foto-armadura">
+              {aSrc ? <img src={aSrc} alt="" draggable="false" /> : <span className="chip-foto-emoji" aria-hidden="true">{armor.icon}</span>}
+            </span>
+          </span>
+        )}
+        <span className="chip-coluna" aria-hidden="true" />
+      </span>
+      <span className="chip-nome">{char.name}{char.hidden ? ' 🙈' : ''}</span>
+      <span className="chip-pv" style={{ color: st.level > 0 ? st.color : undefined }}>
+        {st.level > 0 ? `${st.icon} ` : ''}PV {char.hp}/{char.hpMax}
+      </span>
+    </button>
   );
 }
 const tierBadge = (tier) => tier === 'Ouro'
@@ -362,12 +413,14 @@ export default function SantuarioVTT() {
     else if (last.kind === 'chat') sfx.pop();
   }, [msgs, authUid, playerId]);
 
-  const active = chars.find((c) => c.id === activeId)
-    || chars.find((c) => isOwnChar(c, { uid: authUid, playerId }))
-    || (gm ? chars[0] : null) || null;
-  // NPC aparece para todos (narrador assume de outro aparelho); jogador
-  // alheio continua visível na mesa, mas sem controle (ver canControl).
-  const visibleChars = chars;
+  // NPC oculto: só GM vê (chip/lista) até revelar; revelado, qualquer
+  // sessão assume (narrador). Jogador alheio visível, sem controle.
+  // Chips/lista da esquerda para a direita: jogadores, depois NPCs na
+  // ordem de entrada (oculto só aparece para o GM, na mesma posição).
+  const visibleChars = sortCharsForScene(chars.filter((c) => canSeeChar(c, { gm })));
+  const active = visibleChars.find((c) => c.id === activeId)
+    || visibleChars.find((c) => isOwnChar(c, { uid: authUid, playerId }))
+    || (gm ? visibleChars[0] : null) || null;
   const canControl = (c) => canControlChar(c, { gm, uid: authUid, playerId });
   const canManage = (c) => canManageChar(c, { gm, uid: authUid, playerId });
   const hpText = (c) => {
@@ -541,7 +594,7 @@ export default function SantuarioVTT() {
     setForm({
       name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
       attrs: isNpc ? { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 } : { ...DEFAULT_ATTRS }, cosmoMax: isNpc ? 3 : 6,
-      specials: [...armor.specials], randomUsed: false,
+      specials: [...armor.specials], randomUsed: false, hidden: isNpc,
     });
     setModal(true);
   };
@@ -550,7 +603,7 @@ export default function SantuarioVTT() {
     setForm({
       name: char.name, avatar: char.avatar, gender: (FEMALE_FACES.includes(char.avatar) || NPC_FEMALE_FACES.includes(char.avatar)) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
       isNpc: char.isNpc, attrs: { ...char.attrs }, cosmoMax: char.cosmoMax,
-      specials: [...char.specials], randomUsed: char.randomUsed,
+      specials: [...char.specials], randomUsed: char.randomUsed, hidden: Boolean(char.hidden),
     });
     setModal(true);
   };
@@ -582,7 +635,7 @@ export default function SantuarioVTT() {
       id: existing?.id || uid('c'),
       name: form.name.trim() || 'Cavaleiro',
       avatar: form.avatar, armorName: form.armorName, color: form.color,
-      isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed,
+      isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed, hidden: form.isNpc && (gm ? Boolean(form.hidden) : (existing ? Boolean(existing.hidden) : true)),
       hp: existing ? clamp(existing.hp, -1, pvMax(form.attrs)) : pvMax(form.attrs), hpMax: pvMax(form.attrs),
       cosmo: existing ? clamp(existing.cosmo, 0, form.cosmoMax) : form.cosmoMax, cosmoMax: form.cosmoMax,
       armorHp: existing ? clamp(existing.armorHp, 0, paMax(form.attrs, form.armorName)) : paMax(form.attrs, form.armorName), armorMax: paMax(form.attrs, form.armorName),
@@ -591,10 +644,10 @@ export default function SantuarioVTT() {
       ownerUid: existing?.ownerUid || (form.isNpc ? null : authUid),
     });
     if (writeChar(char)) {
-      setActiveId(char.id);
+      if (canSeeChar(char, { gm })) setActiveId(char.id);
       setModal(false);
-      showNotice('Ficha salva.');
-      if (!existing) systemMsg(char.armorName === NO_ARMOR ? `✦ ${char.name} entrou no Santuário sem armadura, só com o próprio cosmo.` : `✦ ${char.name} entrou no Santuário vestindo a Armadura de ${char.armorName}.`);
+      showNotice(char.hidden ? 'NPC salvo oculto 🙈 — só o GM vê; ele revela quando a cena começar.' : 'Ficha salva.');
+      if (!existing && !char.hidden) systemMsg(char.armorName === NO_ARMOR ? `✦ ${char.name} entrou no Santuário sem armadura, só com o próprio cosmo.` : `✦ ${char.name} entrou no Santuário vestindo a Armadura de ${char.armorName}.`);
     }
   };
   const deleteChar = (char) => {
@@ -605,6 +658,14 @@ export default function SantuarioVTT() {
       set(roomRef(`deletedCharacters/${char.id}`), Date.now()).catch(() => showNotice('Não foi possível apagar a ficha.'));
     }
     showNotice(`Ficha de ${char.name} apagada.`);
+  };
+
+  const toggleHidden = (char) => {
+    if (!gm || !char.isNpc) return;
+    const next = normalizeChar({ ...char, hidden: !char.hidden });
+    if (!writeChar(next)) return;
+    showNotice(next.hidden ? `${char.name} oculto 🙈 — jogadores não veem.` : `${char.name} revelado 👁️ — mesa vê e narrador pode assumir.`);
+    if (!next.hidden) systemMsg(next.armorName === NO_ARMOR ? `✦ ${next.name} entrou no Santuário sem armadura, só com o próprio cosmo.` : `✦ ${next.name} entrou no Santuário vestindo a Armadura de ${next.armorName}.`);
   };
 
   // --- GM ---
@@ -810,15 +871,9 @@ export default function SantuarioVTT() {
           {notice && <div className="mt-1.5 rounded-lg border border-sky-400/60 bg-sky-950/80 px-2 py-1 text-[11px] font-semibold text-sky-200">{notice}</div>}
         </header>
 
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-800/60 bg-[#050c24]/70 px-3 py-2">
+        <div className="flex shrink-0 items-start gap-1 overflow-x-auto border-b border-slate-800/60 bg-[#050c24]/70 px-1.5 py-1.5">
           {visibleChars.map((c) => (
-            <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
-              className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 ${c.id === active?.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
-              <Face avatar={c.avatar} size={26} ring={c.color} status={charStatus(c.hp, c.hpMax).id} />
-              <span className="text-xs font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
-              <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(tierForPoints(totalStats(c.attrs)))}`}>{tierForPoints(totalStats(c.attrs))}</span>
-              <StatusBadge char={c} />
-            </button>
+            <SceneChip key={c.id} char={c} active={c.id === active?.id} onClick={() => setActiveId(c.id)} />
           ))}
           {!visibleChars.length && <span className="text-xs text-slate-300">Nenhuma ficha ainda — toque em <strong>+ Novo</strong> para criar seu Cavaleiro.</span>}
         </div>
@@ -955,15 +1010,23 @@ export default function SantuarioVTT() {
                 <div className="space-y-1.5">
                   <div className="text-xs font-extrabold text-amber-200">Cavaleiros da mesa</div>
                   {visibleChars.map((c) => (
-                    <button key={c.id} type="button" onClick={() => setActiveId(c.id)}
-                      className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left ${c.id === active.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'}`}>
-                      <Face avatar={c.avatar} size={34} ring={c.color} status={charStatus(c.hp, c.hpMax).id} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}</span>
-                        <span className="block text-[11px] text-slate-300">{c.armorName} • {tierForPoints(totalStats(c.attrs))} • PV {c.hp}/{c.hpMax} • ✦ {c.cosmo}/{c.cosmoMax}</span>
-                      </span>
-                      <StatusBadge char={c} />
-                    </button>
+                    <div key={c.id} className="flex items-stretch gap-1.5">
+                      <button type="button" onClick={() => setActiveId(c.id)}
+                        className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 py-2 text-left ${c.id === active.id ? 'border-amber-400 bg-slate-900/95' : 'border-slate-700 bg-slate-950/75'} ${c.hidden ? 'opacity-70' : ''}`}>
+                        <Face avatar={c.avatar} size={34} ring={c.color} status={charStatus(c.hp, c.hpMax).id} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold text-white">{c.name}{c.isNpc ? ' (NPC)' : ''}{c.hidden ? ' 🙈 oculto' : ''}</span>
+                          <span className="block text-[11px] text-slate-300">{c.armorName} • {tierForPoints(totalStats(c.attrs))} • PV {c.hp}/{c.hpMax} • ✦ {c.cosmo}/{c.cosmoMax}</span>
+                        </span>
+                        <StatusBadge char={c} />
+                      </button>
+                      {gm && c.isNpc && (
+                        <button type="button" onClick={() => toggleHidden(c)} title={c.hidden ? 'Revelar NPC para a mesa' : 'Ocultar NPC dos jogadores'}
+                          className="shrink-0 rounded-xl border border-slate-600 bg-slate-800 px-2.5 text-sm font-bold text-slate-100">
+                          {c.hidden ? '👁️ Revelar' : '🙈 Ocultar'}
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1151,6 +1214,14 @@ export default function SantuarioVTT() {
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
               ))}
             </div>
+            {form.isNpc && (
+              <label className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-bold text-slate-200">
+                <input type="checkbox" checked={Boolean(form.hidden)} disabled={!gm}
+                  onChange={(e) => setForm({ ...form, hidden: e.target.checked })} className="h-4 w-4 accent-amber-400" />
+                🙈 Oculto até o GM revelar
+                <span className="font-semibold text-slate-400">{gm ? 'jogadores não veem chip nem ficha' : 'nasce oculto; o GM revela pra você assumir'}</span>
+              </label>
+            )}
             <div>
               <div className="mb-1.5 text-xs font-semibold text-slate-400">Cor do balão</div>
               <div className="flex gap-1.5">

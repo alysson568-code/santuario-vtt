@@ -146,6 +146,8 @@ export function normalizeChar(c, idx = 0) {
     armorName: armor.name,
     color: ALLOWED_MSG_COLORS.includes(c?.color) ? c.color : armor.color,
     isNpc,
+    hidden: isNpc && Boolean(c?.hidden),
+    createdAt: Number(c?.createdAt) || 0,
     ownerId: c?.ownerId ? String(c.ownerId).slice(0, 64) : null,
     ownerUid: c?.ownerUid ? String(c.ownerUid).slice(0, 64) : null,
     randomUsed: Boolean(c?.randomUsed),
@@ -167,6 +169,7 @@ export function serializeChar(c) {
     hp: n.hp, hpMax: n.hpMax, cosmo: n.cosmo, cosmoMax: n.cosmoMax,
     armorHp: n.armorHp, armorMax: n.armorMax, specials: n.specials,
   };
+  if (n.hidden) out.hidden = true; // ausente = visível (fichas antigas)
   if (n.ownerId) out.ownerId = n.ownerId;
   if (n.ownerUid) out.ownerUid = n.ownerUid;
   return out;
@@ -184,6 +187,8 @@ export function validateChar(c) {
     if (!Number.isInteger(v) || v < 0 || v > LIMITS.attr) errors.push(`attrs.${k}`);
   });
   if (totalStats(n.attrs) > MAX_POINTS && !n.isNpc) errors.push('points>40');
+  if (n.hidden !== undefined && typeof n.hidden !== 'boolean') errors.push('hidden');
+  if (n.hidden && !n.isNpc) errors.push('hiddenJogador');
   const stat = (key, min) => { if (!Number.isInteger(n[key]) || n[key] < min || n[key] > LIMITS.statMax) errors.push(key); };
   stat('hp', -1); stat('hpMax', 1); stat('cosmo', 0); stat('cosmoMax', 0); stat('armorHp', 0); stat('armorMax', 0);
   if (n.hp > n.hpMax) errors.push('hp>hpMax');
@@ -192,6 +197,27 @@ export function validateChar(c) {
   if (n.armorName === NO_ARMOR && (n.armorHp !== 0 || n.armorMax !== 0)) errors.push('semArmaduraPA');
   if (!Array.isArray(n.specials) || n.specials.length !== 3 || n.specials.some((s) => typeof s !== 'string' || !s || s.length > 60)) errors.push('specials');
   return errors;
+}
+// Ordem da cena (chips do topo e lista da mesa), da esquerda para a
+// direita: NPCs primeiro, depois jogadores — jogadores sabem quem é quem,
+// mas não conhecem os NPCs, então eles ganham a frente. Cada grupo na
+// ordem em que entrou (createdAt; senão o timestamp embutido no id
+// uid(); senão a ordem de inserção, estável). NPC oculto mantém a
+// posição para o GM (jogador não o vê).
+const charOrderKey = (c) => {
+  if (Number(c?.createdAt) > 0) return Number(c.createdAt);
+  const m = /^[a-z]+_([0-9a-z]+)_/.exec(String(c?.id || ''));
+  const ts = m ? parseInt(m[1], 36) : 0;
+  return Number.isFinite(ts) && ts > 0 ? ts : 0;
+};
+export function sortCharsForScene(chars) {
+  return (Array.isArray(chars) ? chars : [])
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => (Number(Boolean(b.c.isNpc)) - Number(Boolean(a.c.isNpc)))
+      || (charOrderKey(a.c) - charOrderKey(b.c))
+      || (a.i - b.i)
+      || String(a.c.id).localeCompare(String(b.c.id)))
+    .map(({ c }) => c);
 }
 export function mergeCharacters(legacyChars, charactersMap, deletedMap) {
   const byId = new Map();
@@ -203,7 +229,7 @@ export function mergeCharacters(legacyChars, charactersMap, deletedMap) {
     });
   }
   if (deletedMap && typeof deletedMap === 'object') Object.keys(deletedMap).forEach((id) => byId.delete(id));
-  return [...byId.values()];
+  return sortCharsForScene([...byId.values()]);
 }
 export function normalizeMsg(m, idx = 0) {
   const author = String(m?.author || m?.sender || 'Narrador').slice(0, LIMITS.author);
@@ -239,6 +265,7 @@ export function serializeMsg(m) {
     id: n.id, author: n.author, avatar: n.avatar, hpText: n.hpText, rank: n.rank,
     isNpc: n.isNpc, color: n.color, kind: n.kind, text: n.text, time: n.time, ts: n.ts,
   };
+  if (n.hidden) out.hidden = true; // ausente = visível (fichas antigas)
   if (n.ownerId) out.ownerId = n.ownerId;
   if (n.authorUid) out.authorUid = n.authorUid;
   if (n.charId) out.charId = n.charId;
@@ -280,8 +307,13 @@ export function isOwnChar(char, { uid: authUid, playerId } = {}) {
 }
 // Falar/rolar como a ficha: GM controla tudo; NPC pode ser assumido por
 // qualquer sessão (narrador em outro aparelho); jogador, só o dono.
+export function canSeeChar(char, { gm = false } = {}) {
+  if (!char) return false;
+  return Boolean(gm || !char.hidden);
+}
 export function canControlChar(char, { gm = false, uid: authUid, playerId } = {}) {
   if (!char) return false;
+  if (char.hidden && !gm) return false; // oculto: só GM vê/assume até revelar
   if (gm || char.isNpc || NPC_FACES.includes(char.avatar)) return true;
   return isOwnChar(char, { uid: authUid, playerId });
 }

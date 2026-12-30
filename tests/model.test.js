@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canManageChar, charStatus, mergeCharacters, mergeMessages, normalizeChar,
+  allowedArmors, canControlChar, canManageChar, canSeeChar, charStatus, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
   NO_ARMOR, paMax, rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -136,4 +136,52 @@ test('soldado raso: NPC fraco, repetível, criar NPC sem GM', () => {
   assert.deepEqual(validateChar(serializeChar(c)), []);
   assert.equal(canControlChar(c, {}), true);
   assert.equal(canManageChar(c, {}), false); // editar/apagar só GM/dono
+});
+
+test('NPC oculto: jogador não vê nem assume; GM vê, revela e narrador assume', () => {
+  const oculto = normalizeChar({ name: 'Vilão Surpresa', armorName: 'Wyvern', isNpc: true, avatar: 'c44', hidden: true });
+  const antigo = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42' });
+  const jogador = { uid: 'uid-1', playerId: 'p1' };
+  assert.equal(antigo.hidden, false); // campo ausente = visível
+  assert.equal(serializeChar(antigo).hidden, undefined);
+  assert.equal(serializeChar(oculto).hidden, true);
+  assert.deepEqual(validateChar(serializeChar(oculto)), []);
+  assert.equal(canSeeChar(oculto, jogador), false);
+  assert.equal(canControlChar(oculto, jogador), false);
+  assert.equal(canSeeChar(oculto, { ...jogador, gm: true }), true);
+  assert.equal(canControlChar(oculto, { ...jogador, gm: true }), true);
+  const revelado = normalizeChar({ ...oculto, hidden: false });
+  assert.equal(canSeeChar(revelado, jogador), true);
+  assert.equal(canControlChar(revelado, jogador), true); // narrador assume revelado
+  const jogadorOculto = normalizeChar({ name: 'Seiya', armorName: 'Pégaso', hidden: true, ownerUid: 'uid-1' });
+  assert.equal(jogadorOculto.hidden, false); // jogador nunca oculto
+});
+
+test('ordem da cena: NPCs primeiro da esquerda para a direita, depois jogadores', () => {
+  const t = (ms) => `c_${ms.toString(36)}_abcdefghij`;
+  const base = 1767000000000;
+  const mk = (id, name, extra = {}) => normalizeChar({ id, name, armorName: 'Sem armadura', ...extra });
+  // entrada embaralhada (mapa do Firebase não garante ordem)
+  const chars = [
+    mk(t(base + 4000), 'Soldado Veterano', { isNpc: true, avatar: 'c58' }),
+    mk(t(base + 2000), 'Soldado Raso', { isNpc: true, avatar: 'c53' }),
+    mk(t(base + 5000), 'Shiryu', { avatar: 'c2', ownerUid: 'uid-1' }),
+    mk(t(base + 1000), 'Ancião de Rodório', { isNpc: true, avatar: 'c42' }),
+    mk(t(base + 3000), 'Aspirante', { isNpc: true, avatar: 'c54', hidden: true }),
+  ];
+  const gmView = sortCharsForScene(chars.filter((c) => canSeeChar(c, { gm: true })));
+  assert.deepEqual(gmView.map((c) => c.name),
+    ['Ancião de Rodório', 'Soldado Raso', 'Aspirante', 'Soldado Veterano', 'Shiryu']);
+  assert.equal(gmView[2].hidden, true); // GM vê o oculto na posição dele (🙈)
+  const playerView = sortCharsForScene(chars.filter((c) => canSeeChar(c, {})));
+  assert.deepEqual(playerView.map((c) => c.name),
+    ['Ancião de Rodório', 'Soldado Raso', 'Soldado Veterano', 'Shiryu']); // oculto some p/ jogador
+  // createdAt manda quando existe; sem timestamp, ordem de inserção estável
+  const comData = sortCharsForScene([
+    mk('x2', 'NPC B', { isNpc: true, avatar: 'c53', createdAt: 200 }),
+    mk('x1', 'NPC A', { isNpc: true, avatar: 'c54', createdAt: 100 }),
+    mk('x3', 'NPC C', { isNpc: true, avatar: 'c55' }),
+    mk('x4', 'NPC D', { isNpc: true, avatar: 'c56' }),
+  ]);
+  assert.deepEqual(comData.map((c) => c.name), ['NPC C', 'NPC D', 'NPC A', 'NPC B']);
 });
