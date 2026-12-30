@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canManageChar, canSeeChar, charStatus, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
+  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
   NO_ARMOR, TESTS, paMax, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -102,17 +102,23 @@ test('sem armadura: PA 0, só Esquiva, vários ao mesmo tempo', () => {
   assert.ok(gm.some((a) => a.name === NO_ARMOR));
 });
 
-test('NPC assumível de outro aparelho; jogador só dono/GM', () => {
+test('NPC só GM controla; jogador só a própria ficha', () => {
   const npc = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42' });
   const meu = normalizeChar({ name: 'Seiya', armorName: 'Pégaso', ownerUid: 'uid-1', ownerId: 'p1' });
   const alheio = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', ownerUid: 'uid-2', ownerId: 'p2' });
   const eu = { uid: 'uid-1', playerId: 'p1' };
-  assert.equal(canControlChar(npc, eu), true); // narrador assume NPC do GM
+  assert.equal(canControlChar(npc, eu), false); // jogador não controla NPC
+  assert.equal(canOpenCharPanel(npc, eu), false); // nem abre o painel do NPC
+  assert.equal(canOpenCharPanel(npc, { ...eu, gm: true }), true); // GM abre
+  assert.equal(canControlChar(npc, { ...eu, gm: true }), true); // GM/Narrar controla NPC
   assert.equal(canControlChar(meu, eu), true);
   assert.equal(canControlChar(alheio, eu), false);
+  assert.equal(canOpenCharPanel(alheio, eu), false); // painel alheio não abre
+  assert.equal(canOpenCharPanel(meu, eu), true); // dono abre o próprio
+  assert.equal(canOpenCharPanel(alheio, { ...eu, gm: true }), true); // GM abre qualquer um
   assert.equal(canControlChar(alheio, { ...eu, gm: true }), true);
   const npcSemFlag = normalizeChar({ name: 'Grande Mestre', armorName: 'Sem armadura', avatar: 'c52', ownerUid: 'uid-2' });
-  assert.equal(canControlChar(npcSemFlag, eu), true); // rosto NPC também assume
+  assert.equal(canControlChar(npcSemFlag, eu), false); // rosto NPC também é só GM
   assert.equal(canManageChar(npc, eu), false); // assumir não edita/apaga
   assert.equal(canManageChar(npc, { ...eu, gm: true }), true);
   assert.equal(canManageChar(meu, eu), true);
@@ -134,11 +140,12 @@ test('soldado raso: NPC fraco, repetível, criar NPC sem GM', () => {
   assert.ok(!jogador.some((a) => a.specialOnly));
   const c = normalizeChar({ name: 'Aspirante', armorName: 'Soldado Raso', isNpc: true, avatar: 'c53', attrs: { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 }, hp: 5, hpMax: 5, cosmo: 3, cosmoMax: 3, armorHp: 3, armorMax: 3 });
   assert.deepEqual(validateChar(serializeChar(c)), []);
-  assert.equal(canControlChar(c, {}), true);
+  assert.equal(canControlChar(c, {}), false); // soldado NPC: jogador não mexe
+  assert.equal(canControlChar(c, { gm: true }), true);
   assert.equal(canManageChar(c, {}), false); // editar/apagar só GM/dono
 });
 
-test('NPC oculto: jogador não vê nem assume; GM vê, revela e narrador assume', () => {
+test('NPC oculto: jogador não vê; revelado vê somente leitura; GM controla', () => {
   const oculto = normalizeChar({ name: 'Vilão Surpresa', armorName: 'Wyvern', isNpc: true, avatar: 'c44', hidden: true });
   const antigo = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42' });
   const jogador = { uid: 'uid-1', playerId: 'p1' };
@@ -152,7 +159,9 @@ test('NPC oculto: jogador não vê nem assume; GM vê, revela e narrador assume'
   assert.equal(canControlChar(oculto, { ...jogador, gm: true }), true);
   const revelado = normalizeChar({ ...oculto, hidden: false });
   assert.equal(canSeeChar(revelado, jogador), true);
-  assert.equal(canControlChar(revelado, jogador), true); // narrador assume revelado
+  assert.equal(canControlChar(revelado, jogador), false); // revelado: jogador só vê o chip
+  assert.equal(canOpenCharPanel(revelado, jogador), false); // painel do NPC não abre
+  assert.equal(canControlChar(revelado, { ...jogador, gm: true }), true);
   const jogadorOculto = normalizeChar({ name: 'Seiya', armorName: 'Pégaso', hidden: true, ownerUid: 'uid-1' });
   assert.equal(jogadorOculto.hidden, false); // jogador nunca oculto
 });

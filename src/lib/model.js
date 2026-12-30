@@ -320,17 +320,24 @@ export function isOwnChar(char, { uid: authUid, playerId } = {}) {
   if (authUid && (char.ownerUid === authUid || char.ownerId === authUid)) return true;
   return Boolean(playerId && char.ownerId === playerId);
 }
-// Falar/rolar como a ficha: GM controla tudo; NPC pode ser assumido por
-// qualquer sessão (narrador em outro aparelho); jogador, só o dono.
+// Painel da ficha só abre para quem usa (dono) e para o GM (incl. Narrar).
+// Jogador comum não abre painel de NPC nem de outro jogador: só vê o chip
+// (nome/PV). NPC oculto nem chip mostra para jogador.
+export function isNpcChar(char) {
+  return Boolean(char && (char.isNpc || NPC_FACES.includes(char.avatar)));
+}
 export function canSeeChar(char, { gm = false } = {}) {
   if (!char) return false;
   return Boolean(gm || !char.hidden);
 }
-export function canControlChar(char, { gm = false, uid: authUid, playerId } = {}) {
+export function canOpenCharPanel(char, { gm = false, uid: authUid, playerId } = {}) {
   if (!char) return false;
-  if (char.hidden && !gm) return false; // oculto: só GM vê/assume até revelar
-  if (gm || char.isNpc || NPC_FACES.includes(char.avatar)) return true;
+  if (gm) return true;
+  if (isNpcChar(char)) return false; // painel de NPC: só GM/Narrar
   return isOwnChar(char, { uid: authUid, playerId });
+}
+export function canControlChar(char, opts = {}) {
+  return canOpenCharPanel(char, opts);
 }
 // Editar/apagar ficha continua restrito: GM ou dono (NPC assumido não apaga).
 export function canManageChar(char, { gm = false, uid: authUid, playerId } = {}) {
