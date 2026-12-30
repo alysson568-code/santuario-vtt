@@ -344,6 +344,22 @@ export function canManageChar(char, { gm = false, uid: authUid, playerId } = {})
   if (!char) return false;
   return Boolean(gm || isOwnChar(char, { uid: authUid, playerId }));
 }
+// Armadura despedaçada: transição de PA >0 para 0 da MESMA armadura,
+// detectada ao sincronizar (qualquer sessão). Primeira carga/reload com
+// PA já 0 não dispara (sem estado anterior), ficha nova já quebrada não
+// dispara, "Sem armadura" nunca dispara e NPC oculto só aparece p/ GM
+// (não vaza nome/armadura para jogador).
+export function detectArmorBreaks(prevChars, nextChars, { gm = false } = {}) {
+  if (!Array.isArray(prevChars) || !Array.isArray(nextChars)) return [];
+  const prevById = new Map(prevChars.map((c) => [c.id, c]));
+  return nextChars.filter((c) => {
+    const prev = prevById.get(c.id);
+    if (!prev) return false;
+    if (c.armorName === NO_ARMOR || prev.armorName !== c.armorName) return false;
+    if (!(Number(prev.armorHp) > 0) || Number(c.armorHp) !== 0) return false;
+    return canSeeChar(c, { gm });
+  });
+}
 // Status de vida: escada do Grimório sobre o original (0 Desmaiado, -1 Morto).
 export function charStatus(hp, hpMax) {
   const max = Math.max(1, Number(hpMax) || 1);

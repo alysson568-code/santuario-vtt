@@ -405,3 +405,113 @@ button:disabled {
 .chip-templo-ativo .chip-frontao rect { fill: #fde68a; }
 .chip-templo-oculto { opacity: 0.72; }
 .chip-templo-oculto .chip-foto, .chip-templo-oculto .chip-foto-unica { filter: saturate(0.55) brightness(0.8); }
+
+/* Figura da armadura despedaçada (PA >0 -> 0): tela cheia ~3s, imagem
+   da armadura quebrada ampliada, cacos voando, banner dramático.
+   Toque fecha; some sozinha (timer no componente). */
+.armor-shattered {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 16px;
+  text-align: center;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(220, 38, 38, 0.28), transparent 55%),
+    radial-gradient(1.4px 1.4px at 18% 22%, rgba(255,255,255,0.9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 82% 16%, rgba(186,230,253,0.85), transparent 60%),
+    radial-gradient(1.4px 1.4px at 70% 82%, rgba(255,255,255,0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 26% 78%, rgba(252,211,77,0.85), transparent 60%),
+    linear-gradient(180deg, rgba(2, 6, 23, 0.94), rgba(12, 4, 16, 0.96));
+  animation: shattered-in 0.22s ease-out;
+}
+@keyframes shattered-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.armor-shattered-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.85), transparent 55%);
+  animation: shattered-flash 0.45s ease-out forwards;
+}
+@keyframes shattered-flash {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+.armor-shattered-banner {
+  font-family: Cinzel, Georgia, serif;
+  font-size: clamp(17px, 5.2vw, 30px);
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #991b1b, #dc2626, #991b1b);
+  border: 2px solid #fca5a5;
+  box-shadow: 0 0 28px rgba(220, 38, 38, 0.9), inset 0 1px 0 rgba(255,255,255,0.4);
+  animation: crit-pulse 0.9s ease-in-out infinite alternate;
+}
+.armor-shattered-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.armor-shattered-img {
+  height: min(52dvh, 460px);
+  max-width: 86vw;
+  object-fit: contain;
+  border-radius: 16px;
+  animation: shattered-zoom 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes shattered-zoom {
+  0% { transform: scale(0.55) rotate(-2.5deg); filter: brightness(2.2); }
+  55% { transform: scale(1.06) rotate(1.2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.armor-shattered-emoji { font-size: 150px; line-height: 1; }
+.armor-shard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 82%);
+  opacity: 0;
+  pointer-events: none;
+  animation: shard-fly 1.5s ease-out forwards;
+}
+@keyframes shard-fly {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  70% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--shard-x)), calc(-50% + var(--shard-y)))
+      rotate(var(--shard-r)) scale(0.55);
+  }
+}
+.armor-shattered-name {
+  font-family: Cinzel, Georgia, serif;
+  font-size: clamp(22px, 6vw, 32px);
+  font-weight: 900;
+  color: #fde68a;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 0 22px rgba(245, 158, 11, 0.65);
+}
+.armor-shattered-sub {
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #fecaca;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+.armor-shattered-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.65);
+}

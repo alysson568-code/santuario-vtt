@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
+  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
   NO_ARMOR, TESTS, paMax, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -209,4 +209,31 @@ test('testes CDZ: nomes curtos, 1d6+atributo, sem custo', () => {
   assert.equal(c.cosmo, 4); // sem custo de Cosmo/PA
   assert.equal(c.armorHp, 3);
   assert.throws(() => rollTest(c, 'furtividade', 4), RangeError);
+});
+
+test('armadura despedaçada: só na transição PA >0 -> 0', () => {
+  const vilao = (armorHp, extra = {}) => normalizeChar({
+    id: 'c_vilao', name: 'Cavaleiro das Trevas', armorName: 'Belerofonte',
+    isNpc: true, avatar: 'c51', armorHp, armorMax: 3, ...extra,
+  });
+  // transição dispara (qualquer sessão que sincronizar)
+  assert.deepEqual(detectArmorBreaks([vilao(1)], [vilao(0)]).map((c) => c.name), ['Cavaleiro das Trevas']);
+  assert.deepEqual(detectArmorBreaks([vilao(3)], [vilao(0)]).length, 1); // golpe forte direto a 0
+  // reload/primeira carga já em 0: não repete
+  assert.deepEqual(detectArmorBreaks([], [vilao(0)]), []);
+  assert.deepEqual(detectArmorBreaks([vilao(0)], [vilao(0)]), []);
+  // ainda não quebrou / reparou: nada
+  assert.deepEqual(detectArmorBreaks([vilao(2)], [vilao(1)]), []);
+  assert.deepEqual(detectArmorBreaks([vilao(0)], [vilao(3)]), []);
+  // ficha nova já quebrada não dispara
+  assert.deepEqual(detectArmorBreaks([], [vilao(0)]), []);
+  // sem armadura nunca dispara
+  const sem = (armorHp) => normalizeChar({ id: 'c_sem', name: 'Ancião', armorName: NO_ARMOR, isNpc: true, avatar: 'c42', armorHp, armorMax: 0 });
+  assert.deepEqual(detectArmorBreaks([sem(0)], [sem(0)]), []);
+  // trocou de armadura no editor já em 0: não é despedaçar em cena
+  const trocou = normalizeChar({ id: 'c_vilao', name: 'Cavaleiro das Trevas', armorName: 'Cólquida', isNpc: true, avatar: 'c51', armorHp: 0, armorMax: 3 });
+  assert.deepEqual(detectArmorBreaks([vilao(1)], [trocou]), []);
+  // NPC oculto: jogador não vê a figura (não vaza), GM vê
+  assert.deepEqual(detectArmorBreaks([vilao(1, { hidden: true })], [vilao(0, { hidden: true })]), []);
+  assert.equal(detectArmorBreaks([vilao(1, { hidden: true })], [vilao(0, { hidden: true })], { gm: true }).length, 1);
 });

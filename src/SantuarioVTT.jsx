@@ -17,7 +17,7 @@ import {
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
-  canControlChar, canManageChar, canOpenCharPanel, canSeeChar, generateRoomCode, isNpcChar, isOwnChar, isPredictableRoomCode, mergeCharacters,
+  canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
@@ -144,6 +144,48 @@ function SceneChip({ char, active, onClick, locked = false }) {
         {st.level > 0 ? `${st.icon} ` : ''}PV {char.hp}/{char.hpMax}
       </span>
     </button>
+  );
+}
+// Figura da armadura despedaçada (PA >0 -> 0): tela cheia por ~3s com a
+// imagem da armadura QUEBRADA que já temos, só ampliada, cacos voando e
+// banner. Toque fecha. Fila: se duas quebrarem juntas, uma de cada vez.
+const SHARDS = Array.from({ length: 20 }, (_, i) => {
+  const angle = (i / 20) * Math.PI * 2 + (i % 3) * 0.35;
+  const dist = 90 + ((i * 53) % 130);
+  return {
+    x: Math.round(Math.cos(angle) * dist),
+    y: Math.round(Math.sin(angle) * dist * 0.9 + 40),
+    r: (i * 137) % 360,
+    s: 5 + ((i * 29) % 11),
+    d: (i % 5) * 0.05,
+  };
+});
+function ArmorShatteredOverlay({ char, onClose }) {
+  const armor = ARMOR_BY_NAME[char.armorName];
+  const src = ARMOR_BROKEN_IMAGES[char.armorName] || ARMOR_IMAGES[char.armorName];
+  return (
+    <div role="dialog" aria-label={`Armadura de ${char.armorName} de ${char.name} despedaçada`}
+      onClick={onClose} className="armor-shattered">
+      <div className="armor-shattered-flash" aria-hidden="true" />
+      <div className="armor-shattered-banner">💥 ARMADURA DESPEDAÇADA! 💥</div>
+      <div className="armor-shattered-stage" aria-hidden="true">
+        {src
+          ? <img src={src} alt="" draggable="false" className="armor-shattered-img"
+            style={{ filter: `drop-shadow(0 0 34px ${armor?.color || '#f59e0b'})` }} />
+          : <span className="armor-shattered-emoji">{armor?.icon || '💥'}</span>}
+        {SHARDS.map((sh, i) => (
+          <span key={i} className="armor-shard" style={{
+            width: sh.s, height: Math.round(sh.s * 1.5),
+            background: i % 3 === 0 ? (armor?.color || '#f59e0b') : i % 3 === 1 ? '#cbd5e1' : '#64748b',
+            '--shard-x': `${sh.x}px`, '--shard-y': `${sh.y}px`,
+            '--shard-r': `${sh.r}deg`, animationDelay: `${sh.d}s`,
+          }} />
+        ))}
+      </div>
+      <div className="armor-shattered-name">{char.name}</div>
+      <div className="armor-shattered-sub">Armadura de {char.armorName} · PA 0 — só Esquiva!</div>
+      <div className="armor-shattered-hint">toque para fechar</div>
+    </div>
   );
 }
 const tierBadge = (tier) => tier === 'Ouro'
@@ -279,6 +321,7 @@ export default function SantuarioVTT() {
   const [text, setText] = useState(() => { try { return localStorage.getItem(`santuario_vtt_draft_${getRoomFromUrl()}`) || ''; } catch { return ''; } });
   const [showSpecials, setShowSpecials] = useState(false);
   const [showTests, setShowTests] = useState(false);
+  const [shatteredQueue, setShatteredQueue] = useState([]); // figuras de armadura despedaçada
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -294,7 +337,32 @@ export default function SantuarioVTT() {
   const lastMsgIdRef = useRef(null);
   const sessionIdRef = useRef(uid('s'));
   const noticeTimer = useRef(null);
+  const prevCharsRef = useRef(null); // null = ainda sem baseline (1ª carga não dispara)
+  const gmRef = useRef(false);
   useEffect(() => { charsRef.current = chars; }, [chars]);
+  useEffect(() => { gmRef.current = gm; }, [gm]);
+  // Trocar de sala zera o baseline: PA já 0 na sala nova não dispara.
+  useEffect(() => { prevCharsRef.current = null; setShatteredQueue([]); }, [roomCode]);
+  // Armadura despedaçada: detecta a transição PA >0 -> 0 ao sincronizar,
+  // em qualquer sessão (quem apanhou, GM e os outros jogadores veem).
+  useEffect(() => {
+    const prev = prevCharsRef.current;
+    prevCharsRef.current = chars;
+    if (!prev) return; // primeira carga: só baseline, reload não repete
+    const breaks = detectArmorBreaks(prev, chars, { gm: gmRef.current });
+    if (breaks.length) {
+      setShatteredQueue((q) => [...q, ...breaks.map((c) => ({ key: `${c.id}:${Date.now()}:${Math.random()}`, char: c }))]);
+    }
+  }, [chars]);
+  // Figura fica ~3s e some sozinha (toque fecha antes); som/vibração
+  // existentes do erro crítico, respeitando o liga/desliga.
+  const shattered = shatteredQueue[0] || null;
+  useEffect(() => {
+    if (!shattered) return undefined;
+    sfx.crit();
+    const t = setTimeout(() => setShatteredQueue((q) => q.slice(1)), 3000);
+    return () => clearTimeout(t);
+  }, [shattered?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
 
@@ -410,7 +478,8 @@ export default function SantuarioVTT() {
     else if (last.kind === 'dead') sfx.death();
     else if (last.kind === 'spell') sfx.magic();
     else if (last.kind === 'roll') sfx.dice();
-    else if (last.kind === 'zero' || last.kind === 'armor') sfx.alert();
+    else if (last.kind === 'zero') sfx.alert();
+    // kind 'armor': quem avisa é a figura da armadura despedaçada (sfx.crit)
     else if (last.kind === 'chat') sfx.pop();
   }, [msgs, authUid, playerId]);
 
@@ -500,7 +569,7 @@ export default function SantuarioVTT() {
     if (field === 'hp') announceLife(active, prev, next);
     if (field === 'armorHp' && prev > 0 && next === 0) {
       systemMsg(`⚠️ ARMADURA SE QUEBROU ⚠️ A Armadura de ${active.armorName} de ${active.name} se despedaçou e voltou para a urna!`, 'armor', '⚠️');
-      sfx.alert();
+      // som/vibração vêm da figura em tela cheia ao sincronizar o PA 0
     }
   };
 
@@ -836,6 +905,10 @@ export default function SantuarioVTT() {
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden">
       <SceneBackdrop sceneId={sceneId} />
+      {shattered && (
+        <ArmorShatteredOverlay key={shattered.key} char={shattered.char}
+          onClose={() => setShatteredQueue((q) => q.slice(1))} />
+      )}
       <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col">
         <header className="glass-header shrink-0 px-3 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
