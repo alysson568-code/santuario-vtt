@@ -17,7 +17,7 @@ import {
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
-  generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
+  canControlChar, canManageChar, generateRoomCode, isOwnChar, isPredictableRoomCode, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
   rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
@@ -273,7 +273,7 @@ export default function SantuarioVTT() {
     setMsgs(mergeMessages([], saved?.msgs || []));
     setSceneId(saved?.sceneId || 'santuario');
     setGmPinHash(saved?.gmPinHash || '');
-    setActiveId((cur) => cur || localChars.find((c) => isOwnChar(c, { playerId }))?.id || localChars[0]?.id || '');
+    setActiveId((cur) => cur || localChars.find((c) => isOwnChar(c, { playerId }))?.id || '');
   };
   const persistLocal = (next = {}) => {
     if (!localRef.current) return;
@@ -315,7 +315,7 @@ export default function SantuarioVTT() {
       const merged = mergeCharacters([], sl.charMap, sl.deleted);
       setChars(merged);
       setActiveId((cur) => (merged.some((c) => c.id === cur) ? cur
-        : merged.find((c) => isOwnChar(c, { uid: authUid, playerId }))?.id || merged[0]?.id || ''));
+        : merged.find((c) => isOwnChar(c, { uid: authUid, playerId }))?.id || ''));
     };
     unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); }, onErr));
     unsubs.push(onValue(roomRef('deletedCharacters'), (snap) => { slicesRef.current.deleted = snap.val() || {}; recomputeChars(); }, onErr));
@@ -362,9 +362,14 @@ export default function SantuarioVTT() {
     else if (last.kind === 'chat') sfx.pop();
   }, [msgs, authUid, playerId]);
 
-  const active = chars.find((c) => c.id === activeId) || chars[0] || null;
-  const visibleChars = gm ? chars : chars.filter((c) => !c.isNpc || isOwnChar(c, { uid: authUid, playerId }));
-  const canControl = (c) => Boolean(c && (gm || isOwnChar(c, { uid: authUid, playerId })));
+  const active = chars.find((c) => c.id === activeId)
+    || chars.find((c) => isOwnChar(c, { uid: authUid, playerId }))
+    || (gm ? chars[0] : null) || null;
+  // NPC aparece para todos (narrador assume de outro aparelho); jogador
+  // alheio continua visível na mesa, mas sem controle (ver canControl).
+  const visibleChars = chars;
+  const canControl = (c) => canControlChar(c, { gm, uid: authUid, playerId });
+  const canManage = (c) => canManageChar(c, { gm, uid: authUid, playerId });
   const hpText = (c) => {
     const st = charStatus(c.hp, c.hpMax);
     return `PV ${c.hp}/${c.hpMax}${st.level >= 1 ? ` • ${st.icon} ${st.label}` : ''}`;
@@ -511,8 +516,10 @@ export default function SantuarioVTT() {
     if (!value) return;
     if (gm && narrateMode) {
       postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'narrate', text: value });
-    } else if (active) {
+    } else if (active && canControl(active)) {
       charMsg(active, { kind: 'chat', text: value });
+    } else if (active) {
+      showNotice(`Você não pode falar como ${active.name} (ficha de outro jogador). Selecione sua ficha ou um NPC.`); return;
     } else { showNotice('Crie sua ficha para falar na mesa.'); return; }
     setText('');
     try { localStorage.removeItem(`santuario_vtt_draft_${roomCode}`); } catch { /* ignora */ }
@@ -938,10 +945,10 @@ export default function SantuarioVTT() {
                   ))}
                 </div>
                 <div className="flex gap-2">
-                  {canControl(active) && (
+                  {canManage(active) && (
                     <button type="button" onClick={() => openEdit(active)} className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950">Editar ficha</button>
                   )}
-                  {canControl(active) && (
+                  {canManage(active) && (
                     <button type="button" onClick={() => setDeleteId(active.id)} className="rounded-xl border border-red-500/60 bg-red-950/70 px-3 py-2.5 text-sm font-bold text-red-200"><Trash2 className="inline h-4 w-4" /> Apagar</button>
                   )}
                 </div>

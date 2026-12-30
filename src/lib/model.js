@@ -277,6 +277,18 @@ export function isOwnChar(char, { uid: authUid, playerId } = {}) {
   if (authUid && (char.ownerUid === authUid || char.ownerId === authUid)) return true;
   return Boolean(playerId && char.ownerId === playerId);
 }
+// Falar/rolar como a ficha: GM controla tudo; NPC pode ser assumido por
+// qualquer sessão (narrador em outro aparelho); jogador, só o dono.
+export function canControlChar(char, { gm = false, uid: authUid, playerId } = {}) {
+  if (!char) return false;
+  if (gm || char.isNpc || NPC_FACES.includes(char.avatar)) return true;
+  return isOwnChar(char, { uid: authUid, playerId });
+}
+// Editar/apagar ficha continua restrito: GM ou dono (NPC assumido não apaga).
+export function canManageChar(char, { gm = false, uid: authUid, playerId } = {}) {
+  if (!char) return false;
+  return Boolean(gm || isOwnChar(char, { uid: authUid, playerId }));
+}
 // Status de vida: escada do Grimório sobre o original (0 Desmaiado, -1 Morto).
 export function charStatus(hp, hpMax) {
   const max = Math.max(1, Number(hpMax) || 1);

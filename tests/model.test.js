@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
-  allowedArmors, charStatus, mergeCharacters, mergeMessages, normalizeChar,
+  allowedArmors, canControlChar, canManageChar, charStatus, mergeCharacters, mergeMessages, normalizeChar,
   NO_ARMOR, paMax, rollAction, rollTechnique, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -100,4 +100,21 @@ test('sem armadura: PA 0, só Esquiva, vários ao mesmo tempo', () => {
   assert.ok(nova.some((a) => a.name === NO_ARMOR));
   const gm = allowedArmors({ pts: 10, isGM: true, unlockSpecials: true, taken: new Set([NO_ARMOR]) });
   assert.ok(gm.some((a) => a.name === NO_ARMOR));
+});
+
+test('NPC assumível de outro aparelho; jogador só dono/GM', () => {
+  const npc = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42' });
+  const meu = normalizeChar({ name: 'Seiya', armorName: 'Pégaso', ownerUid: 'uid-1', ownerId: 'p1' });
+  const alheio = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', ownerUid: 'uid-2', ownerId: 'p2' });
+  const eu = { uid: 'uid-1', playerId: 'p1' };
+  assert.equal(canControlChar(npc, eu), true); // narrador assume NPC do GM
+  assert.equal(canControlChar(meu, eu), true);
+  assert.equal(canControlChar(alheio, eu), false);
+  assert.equal(canControlChar(alheio, { ...eu, gm: true }), true);
+  const npcSemFlag = normalizeChar({ name: 'Grande Mestre', armorName: 'Sem armadura', avatar: 'c52', ownerUid: 'uid-2' });
+  assert.equal(canControlChar(npcSemFlag, eu), true); // rosto NPC também assume
+  assert.equal(canManageChar(npc, eu), false); // assumir não edita/apaga
+  assert.equal(canManageChar(npc, { ...eu, gm: true }), true);
+  assert.equal(canManageChar(meu, eu), true);
+  assert.equal(canManageChar(alheio, eu), false);
 });
