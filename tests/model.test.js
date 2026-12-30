@@ -7,11 +7,11 @@ import {
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras: 89 (jogador 11/20/12 c/ Sem armadura, NPC 17 Bronze/19 Prata/10 Ouro)', () => {
-  assert.equal(ALL_ARMORS.length, 89);
+test('armaduras: 90 (jogador 11/20/12 c/ Sem armadura, NPC 18 Bronze/19 Prata/10 Ouro)', () => {
+  assert.equal(ALL_ARMORS.length, 90);
   const by = (t, npc) => ALL_ARMORS.filter((a) => a.tier === t && Boolean(a.specialOnly) === npc).length;
   assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [11, 20, 12]);
-  assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [17, 19, 10]);
+  assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [18, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
 });
@@ -117,4 +117,23 @@ test('NPC assumível de outro aparelho; jogador só dono/GM', () => {
   assert.equal(canManageChar(npc, { ...eu, gm: true }), true);
   assert.equal(canManageChar(meu, eu), true);
   assert.equal(canManageChar(alheio, eu), false);
+});
+
+test('soldado raso: NPC fraco, repetível, criar NPC sem GM', () => {
+  const soldado = ARMOR_BY_NAME['Soldado Raso'];
+  assert.equal(soldado.specialOnly, true);
+  assert.equal(soldado.repeatable, true);
+  assert.deepEqual(soldado.specials, ['Punho de Treino', 'Investida de Lança', 'Grito de Guerra']);
+  // vários soldados ao mesmo tempo (sem unicidade)
+  const npc = allowedArmors({ pts: 7, isNew: true, isNpc: true, taken: new Set(['Soldado Raso', 'Belerofonte']) });
+  assert.ok(npc.some((a) => a.name === 'Soldado Raso'));
+  assert.ok(npc.some((a) => a.name === 'Wyvern')); // narrador acessa armaduras NPC
+  assert.ok(!npc.some((a) => a.name === 'Belerofonte')); // única continua sumindo
+  // jogador não vê armadura NPC nem soldado
+  const jogador = allowedArmors({ pts: 10, isNew: true });
+  assert.ok(!jogador.some((a) => a.specialOnly));
+  const c = normalizeChar({ name: 'Aspirante', armorName: 'Soldado Raso', isNpc: true, avatar: 'c53', attrs: { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 }, hp: 5, hpMax: 5, cosmo: 3, cosmoMax: 3, armorHp: 3, armorMax: 3 });
+  assert.deepEqual(validateChar(serializeChar(c)), []);
+  assert.equal(canControlChar(c, {}), true);
+  assert.equal(canManageChar(c, {}), false); // editar/apagar só GM/dono
 });

@@ -534,6 +534,19 @@ export const ARMOR_GROUPS = [
     "specialOnly": true,
     "items": [
       {
+        "name": "Soldado Raso",
+        "icon": "🛡️",
+        "color": "#64748b",
+        "minPts": 0,
+        "repeatable": true,
+        "myth": "Aspirante que não passou nos testes: couro e metal fosco, sem constelação.",
+        "specials": [
+          "Punho de Treino",
+          "Investida de Lança",
+          "Grito de Guerra"
+        ]
+      },
+      {
         "name": "Belerofonte",
         "icon": "🐴",
         "color": "#64748b",

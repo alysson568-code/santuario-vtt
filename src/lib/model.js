@@ -26,9 +26,9 @@ export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
-export const FACE_IDS = Array.from({ length: 52 }, (_, i) => `c${i + 1}`);
-export const NPC_FACES = Array.from({ length: 27 }, (_, i) => `c${26 + i}`);
-export const NPC_MALE_FACES = ['c26','c28','c29','c31','c33','c34','c36','c37','c42','c43','c44','c45','c46','c51','c52'];
+export const FACE_IDS = Array.from({ length: 58 }, (_, i) => `c${i + 1}`);
+export const NPC_FACES = Array.from({ length: 33 }, (_, i) => `c${26 + i}`);
+export const NPC_MALE_FACES = ['c26','c28','c29','c31','c33','c34','c36','c37','c42','c43','c44','c45','c46','c51','c52','c53','c54','c55','c56','c57','c58'];
 export const NPC_FEMALE_FACES = ['c27','c30','c32','c35','c38','c39','c40','c41','c47','c48','c49','c50'];
 export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21'];
 export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25'];
@@ -98,12 +98,13 @@ export function normalizeAttrs(attrs) {
 // Armaduras que a ficha pode escolher (regras do original):
 // ficha nova de jogador só Bronze; edição exige pontos >= minPts;
 // Especiais só com GM + desbloqueio; armadura já vestida por outro some.
-export function allowedArmors({ pts = 10, isNew = false, isGM = false, unlockSpecials = false, taken = new Set(), current = '' } = {}) {
+export function allowedArmors({ pts = 10, isNew = false, isGM = false, unlockSpecials = false, isNpc = false, taken = new Set(), current = '' } = {}) {
   return ALL_ARMORS.filter((a) => {
     if (a.name === current) return true;
     if (a.noArmor) return true; // sem armadura: vários ao mesmo tempo, sem minPts
-    if (taken.has(a.name)) return false;
-    if (a.specialOnly && !(isGM && unlockSpecials)) return false;
+    if (taken.has(a.name) && !a.repeatable) return false; // Soldado Raso: vários ao mesmo tempo
+    if (a.specialOnly && !isNpc && !(isGM && unlockSpecials)) return false;
+    if (isNpc) return true; // narrador monta NPC (qualquer sessão), incl. armaduras NPC
     if (isNew && !isGM) return a.tier === 'Bronze' && !a.specialOnly;
     if (isGM && unlockSpecials) return true;
     return pts >= a.minPts;

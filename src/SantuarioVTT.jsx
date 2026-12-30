@@ -535,12 +535,12 @@ export default function SantuarioVTT() {
   const openNew = (isNpc = false) => {
     const takenA = takenArmors(null);
     const armor = isNpc
-      ? (ALL_ARMORS.filter((a) => a.specialOnly).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Belerofonte'])
+      ? ARMOR_BY_NAME['Soldado Raso']
       : (ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso']);
     setEditId(null);
     setForm({
       name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
-      attrs: { ...DEFAULT_ATTRS }, cosmoMax: 6,
+      attrs: isNpc ? { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 } : { ...DEFAULT_ATTRS }, cosmoMax: isNpc ? 3 : 6,
       specials: [...armor.specials], randomUsed: false,
     });
     setModal(true);
@@ -557,15 +557,15 @@ export default function SantuarioVTT() {
   const formPts = form ? totalStats(form.attrs) : 0;
   const formCap = (!editId && form && !form.isNpc && !gm) ? START_POINTS : MAX_POINTS;
   const formAllowed = form ? allowedArmors({
-    pts: formPts, isNew: !editId, isGM: gm, unlockSpecials,
+    pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, isNpc: form.isNpc,
     taken: takenArmors(editId), current: form.armorName,
   }) : [];
   const randomizeForm = () => {
     if (!form || (!gm && form.randomUsed)) return;
     const allowed = allowedArmors({
-      pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, taken: takenArmors(editId),
+      pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, isNpc: form.isNpc, taken: takenArmors(editId),
     });
-    const pool = allowed.filter((a) => !a.noArmor);
+    const pool = allowed.filter((a) => !a.noArmor && !a.repeatable);
     const armor = pick(pool.length ? pool : ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor));
     setForm({
       ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
@@ -778,6 +778,7 @@ export default function SantuarioVTT() {
               <button type="button" onClick={() => setSoundOn(setSoundEnabled(!soundOn))} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Sons e vibração">{soundOn ? '🔊' : '🔇'}</button>
               <a href={shareLink} target="_blank" rel="noreferrer" className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Compartilhar no WhatsApp"><Share2 className="h-3.5 w-3.5" /></a>
               <button type="button" onClick={() => openNew(false)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-extrabold text-slate-950"><Plus className="inline h-3.5 w-3.5" /> Novo</button>
+              <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold" title="Criar NPC (narrador)">+ NPC</button>
               {gm ? (
                 <>
                   <button type="button" onClick={() => setNarrateMode(!narrateMode)} className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${narrateMode ? 'border-purple-400/70 bg-purple-500/25 text-purple-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}><ScrollText className="inline h-3.5 w-3.5" /> Narrar</button>
@@ -785,7 +786,6 @@ export default function SantuarioVTT() {
                   <select value={sceneId} onChange={(e) => changeScene(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200" aria-label="Cenário">
                     {SCENES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </select>
-                  <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">+ NPC</button>
                   <button type="button" onClick={clearChat} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">Limpar</button>
                   <button type="button" onClick={() => { setGm(false); setNarrateMode(false); setUnlockSpecials(false); }} className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200"><Crown className="inline h-3.5 w-3.5" /> GM</button>
                 </>
@@ -1087,7 +1087,7 @@ export default function SantuarioVTT() {
             <div className="flex items-center gap-2 text-xs">
               <span className="font-semibold text-slate-300">Total: <strong className="text-amber-300">{formPts}/{formCap} pts</strong></span>
               <span className={`rounded border px-2 py-0.5 text-[11px] font-bold ${tierBadge(tierForPoints(formPts))}`}>{tierForPoints(formPts)}</span>
-              {!editId && !gm && <span className="text-slate-400">Ficha nova começa de Bronze; evolua os pontos para Prata/Ouro.</span>}
+              {!editId && !gm && !form.isNpc && <span className="text-slate-400">Ficha nova começa de Bronze; evolua os pontos para Prata/Ouro.</span>}
             </div>
             <div>
               <div className="mb-1 text-xs font-semibold text-slate-400">Armadura / Constelação</div>
