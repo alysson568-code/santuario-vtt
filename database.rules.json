@@ -61,6 +61,9 @@
             "randomUsed": {
               ".validate": "newData.isBoolean()"
             },
+            "hidden": {
+              ".validate": "newData.isBoolean()"
+            },
             "hp": {
               ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= -1 && newData.val() <= 999"
             },
