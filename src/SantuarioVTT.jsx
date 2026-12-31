@@ -17,7 +17,7 @@ import {
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
-  canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, isPredictableRoomCode, mergeCharacters,
+  canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick,
   resolveArmorByImgId, resolveSceneByImgId,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
@@ -964,9 +964,6 @@ export default function SantuarioVTT() {
             <button type="button" role="tab" aria-selected={view === 'ficha'} onClick={() => setView('ficha')}
               className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'ficha' ? 'bg-sky-400 text-slate-950' : 'btn-arcano'}`}>Ficha</button>
           </div>
-          {isPredictableRoomCode(roomCode) && (
-            <div className="mt-1.5 text-[10px] text-amber-200/80">⚠️ Código de sala previsível ({roomCode}): qualquer pessoa que adivinhar entra. Para mesa privada, toque no código e gere um forte.</div>
-          )}
           {syncError && <div className="mt-1.5 rounded-lg border border-amber-400/60 bg-amber-950/80 px-2 py-1 text-[11px] font-semibold text-amber-200">{syncError}</div>}
           {notice && <div className="mt-1.5 rounded-lg border border-sky-400/60 bg-sky-950/80 px-2 py-1 text-[11px] font-semibold text-sky-200">{notice}</div>}
         </header>
