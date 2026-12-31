@@ -17,7 +17,7 @@ import {
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
-  canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
+  canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
@@ -743,6 +743,7 @@ export default function SantuarioVTT() {
     : (gender === 'amazona' ? FEMALE_FACES : MALE_FACES);
   const freeFaces = (gender, exceptId, isNpc = false) => faceList(gender, isNpc).filter((f) => !takenFaces(exceptId).has(f));
   const openNew = (isNpc = false) => {
+    if (isNpc && !canCreateNpc({ gm })) { showNotice('🔒 Criar NPC é só do GM.'); return; }
     const takenA = takenArmors(null);
     const armor = isNpc
       ? ARMOR_BY_NAME['Soldado Raso']
@@ -797,6 +798,7 @@ export default function SantuarioVTT() {
   const saveChar = (e) => {
     e.preventDefault();
     if (!form) return;
+    if (form.isNpc && !editId && !canCreateNpc({ gm })) { showNotice('🔒 Criar NPC é só do GM.'); setModal(false); return; }
     const existing = editId ? chars.find((c) => c.id === editId) : null;
     const char = normalizeChar({
       ...(existing || {}),
@@ -1025,7 +1027,7 @@ export default function SantuarioVTT() {
               <button type="button" onClick={() => setSoundOn(setSoundEnabled(!soundOn))} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Sons e vibração">{soundOn ? '🔊' : '🔇'}</button>
               <a href={shareLink} target="_blank" rel="noreferrer" className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Compartilhar no WhatsApp"><Share2 className="h-3.5 w-3.5" /></a>
               <button type="button" onClick={() => openNew(false)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-extrabold text-slate-950"><Plus className="inline h-3.5 w-3.5" /> Novo</button>
-              <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold" title="Criar NPC (narrador)">+ NPC</button>
+              {gm && <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold" title="Criar NPC (narrador)">+ NPC</button>}
               {gm ? (
                 <>
                   <button type="button" onClick={() => setNarrateMode(!narrateMode)} className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${narrateMode ? 'border-purple-400/70 bg-purple-500/25 text-purple-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}><ScrollText className="inline h-3.5 w-3.5" /> Narrar</button>
@@ -1034,7 +1036,7 @@ export default function SantuarioVTT() {
                     {SCENES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </select>
                   <button type="button" onClick={clearChat} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">Limpar</button>
-                  <button type="button" onClick={() => { setGm(false); setNarrateMode(false); setUnlockSpecials(false); }} className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200"><Crown className="inline h-3.5 w-3.5" /> GM</button>
+                  <button type="button" onClick={() => { setGm(false); setNarrateMode(false); setUnlockSpecials(false); if (form?.isNpc && !editId) setModal(false); }} className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200"><Crown className="inline h-3.5 w-3.5" /> GM</button>
                 </>
               ) : (
                 <>

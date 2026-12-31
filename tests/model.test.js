@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
+  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -152,7 +152,10 @@ test('NPC só GM controla; jogador só a própria ficha', () => {
   assert.equal(canManageChar(alheio, eu), false);
 });
 
-test('soldado raso: NPC fraco, repetível, criar NPC sem GM', () => {
+test('soldado raso: NPC fraco, repetível, criar NPC só GM', () => {
+  assert.equal(canCreateNpc({ gm: false }), false); // jogador não tem acesso ao +NPC
+  assert.equal(canCreateNpc({}), false);
+  assert.equal(canCreateNpc({ gm: true }), true); // GM mantém
   const soldado = ARMOR_BY_NAME['Soldado Raso'];
   assert.equal(soldado.specialOnly, true);
   assert.equal(soldado.repeatable, true);

@@ -381,6 +381,10 @@ export function isOwnChar(char, { uid: authUid, playerId } = {}) {
 export function isNpcChar(char) {
   return Boolean(char && (char.isNpc || NPC_FACES.includes(char.avatar)));
 }
+// Criar NPC é só do GM: jogador comum nem vê o botão +NPC.
+export function canCreateNpc({ gm = false } = {}) {
+  return Boolean(gm);
+}
 export function canSeeChar(char, { gm = false } = {}) {
   if (!char) return false;
   return Boolean(gm || !char.hidden);
