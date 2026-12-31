@@ -16,7 +16,7 @@ estava e **não** é mais usado pelo app novo. As fichas salvas no
 - Atributos **F/H/V/C/A/R**, mínimo 1, soma máxima de **40 pontos**.
 - Patente pela soma: **<20 Bronze, ≥20 Prata, ≥30 Ouro**.
 - **46 armaduras** (10 Bronze, 20 Prata, 12 Ouro, 4 Especiais GM/NPC),
-  cada uma com ícone, cor, mito e 3 técnicas. Ficha nova de jogador só
+  cada uma com ícone, cor, mito e técnicas próprias. Ficha nova de jogador só
   veste Bronze; evoluir os pontos libera Prata/Ouro; armadura já vestida
   por outro jogador some da lista; aleatório 1× por ficha (jogador).
 - Padrão: **PV 10 / Cosmo 6 / Armadura 6** (máximos editáveis na ficha).

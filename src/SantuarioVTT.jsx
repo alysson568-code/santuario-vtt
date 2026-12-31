@@ -1329,7 +1329,7 @@ export default function SantuarioVTT() {
             </div>
             <div className="space-y-1.5">
               <div className="text-xs font-semibold text-slate-400">Nomes das Técnicas</div>
-              {[0, 1, 2].map((i) => (
+              {form.specials.map((_, i) => (
                 <input key={i} value={form.specials[i] || ''} maxLength={60}
                   onChange={(e) => { const specials = [...form.specials]; specials[i] = e.target.value; setForm({ ...form, specials }); }}
                   placeholder={`Golpe Especial ${i + 1}`}

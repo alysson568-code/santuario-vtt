@@ -13,6 +13,7 @@ test('armaduras: 90 (jogador 11/20/12 c/ Sem armadura, NPC 18 Bronze/19 Prata/10
   assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [11, 20, 12]);
   assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [18, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
+  assert.deepEqual(ARMOR_BY_NAME['Dragão'].specials, ['Dragão Voador', 'Cólera do Dragão']); // só 2 técnicas
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
 });
 
@@ -61,6 +62,12 @@ test('normalização, serialização e validação da ficha', () => {
   assert.equal(c.cosmoMax, 6);
   assert.deepEqual(validateChar(serializeChar(c)), []);
   assert.ok(validateChar({ ...serializeChar(c), armorName: 'Inexistente' }).length);
+  // Dragão: 2 técnicas na ficha/UI; ficha antiga migra e some a Cólera dos Cem Dragões
+  assert.deepEqual(c.specials, ['Dragão Voador', 'Cólera do Dragão']);
+  const antigo = normalizeChar({ ...c, specials: ['Cólera do Dragão', 'Dragão Voador', 'Cólera dos Cem Dragões'] });
+  assert.deepEqual(antigo.specials, ['Dragão Voador', 'Cólera do Dragão']);
+  assert.equal(serializeChar(c).specials.length, 3); // compatível com as regras atuais do Firebase
+  assert.deepEqual(normalizeChar(serializeChar(c)).specials, c.specials);
 });
 
 test('status de vida', () => {

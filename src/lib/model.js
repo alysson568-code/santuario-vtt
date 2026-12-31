@@ -153,7 +153,12 @@ export function normalizeChar(c, idx = 0) {
   const hpMax = clamp(Math.trunc(Number(c?.hpMax ?? c?.maxHp) || 10), 1, LIMITS.statMax);
   const cosmoMax = clamp(Math.trunc(Number(c?.cosmoMax ?? c?.maxCosmo) || 6), 0, LIMITS.statMax);
   const armorMax = armor.noArmor ? 0 : clamp(Math.trunc(Number(c?.armorMax ?? 6) || 0), 0, LIMITS.statMax);
-  const specialsIn = Array.isArray(c?.specials) ? c.specials : armor.specials;
+  const storedSpecials = Array.isArray(c?.specials) ? c.specials : armor.specials;
+  // Dragão passou a ter só 2 técnicas (Dragão Voador, Cólera do Dragão):
+  // ficha antiga com a Cólera dos Cem Dragões migra pra lista nova, na ordem nova.
+  const specialsIn = armor.name === 'Dragão' && storedSpecials.includes('Cólera dos Cem Dragões')
+    ? armor.specials
+    : storedSpecials;
   return {
     id: String(c?.id || `c_${idx}`).slice(0, 64),
     name: String(c?.name || 'Cavaleiro').trim().slice(0, LIMITS.name) || 'Cavaleiro',
@@ -173,16 +178,21 @@ export function normalizeChar(c, idx = 0) {
     cosmoMax,
     armorHp: armor.noArmor ? 0 : clamp(Math.trunc(Number(c?.armorHp ?? armorMax)), 0, armorMax),
     armorMax,
-    specials: [0, 1, 2].map((i) => String(specialsIn?.[i] || armor.specials[i] || `Golpe Especial ${i + 1}`).slice(0, 60)),
+    specials: armor.specials.map((fallback, i) => String(specialsIn?.[i] || fallback || `Golpe Especial ${i + 1}`).slice(0, 60)),
   };
 }
 export function serializeChar(c) {
   const n = normalizeChar(c);
+  // Regras atuais do Firebase exigem specials com 3 itens: armadura com
+  // 2 técnicas (Dragão) grava a última repetida no 3º lugar, que a
+  // normalização corta na leitura — UI mostra só as 2, sem mexer no Firebase.
+  const specials = [...n.specials];
+  while (specials.length < 3) specials.push(specials[specials.length - 1] || 'Golpe Especial');
   const out = {
     id: n.id, name: n.name, avatar: n.avatar, armorName: n.armorName, color: n.color,
     isNpc: n.isNpc, randomUsed: n.randomUsed, attrs: n.attrs,
     hp: n.hp, hpMax: n.hpMax, cosmo: n.cosmo, cosmoMax: n.cosmoMax,
-    armorHp: n.armorHp, armorMax: n.armorMax, specials: n.specials,
+    armorHp: n.armorHp, armorMax: n.armorMax, specials,
   };
   if (n.hidden) out.hidden = true; // ausente = visível (fichas antigas)
   if (n.ownerId) out.ownerId = n.ownerId;
@@ -210,7 +220,7 @@ export function validateChar(c) {
   if (n.cosmo > n.cosmoMax) errors.push('cosmo>cosmoMax');
   if (n.armorHp > n.armorMax) errors.push('armorHp>armorMax');
   if (n.armorName === NO_ARMOR && (n.armorHp !== 0 || n.armorMax !== 0)) errors.push('semArmaduraPA');
-  if (!Array.isArray(n.specials) || n.specials.length !== 3 || n.specials.some((s) => typeof s !== 'string' || !s || s.length > 60)) errors.push('specials');
+  if (!Array.isArray(n.specials) || n.specials.length < 1 || n.specials.length > 3 || n.specials.some((s) => typeof s !== 'string' || !s || s.length > 60)) errors.push('specials');
   return errors;
 }
 // Ordem da cena (chips do topo e lista da mesa), da esquerda para a

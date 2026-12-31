@@ -37,9 +37,8 @@ export const ARMOR_GROUPS = [
         "minPts": 10,
         "myth": "Guardião ancestral de força e resistência.",
         "specials": [
-          "Cólera do Dragão",
           "Dragão Voador",
-          "Cólera dos Cem Dragões"
+          "Cólera do Dragão"
         ]
       },
       {
