@@ -1,17 +1,18 @@
 // Service worker mínimo: permite instalar o Santuário como aplicativo.
-// Rede primeiro (o jogo é tempo real); cache só como reserva da casca.
-const CACHE = 'santuario-v2';
+// NÃO guarda HTML/JS em cache: index velho apontava pra bundle apagado
+// e o jogo travava na tela de loading. Rede sempre; limpa caches antigos.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg?v=templo'])).then(() => self.skipWaiting()));
+  e.waitUntil(self.skipWaiting());
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((cs) => cs.forEach((c) => { try { c.navigate(c.url); } catch (_) {} }))
+  );
 });
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
-  e.respondWith(fetch(e.request).then((res) => {
-    const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(e.request, copy));
-    return res;
-  }).catch(() => caches.match(e.request)));
+self.addEventListener('fetch', () => {
+  // Sem cache: tudo vem da rede (jogo em tempo real).
 });
