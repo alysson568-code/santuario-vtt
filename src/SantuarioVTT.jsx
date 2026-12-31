@@ -189,6 +189,29 @@ function ArmorShatteredOverlay({ char, onClose }) {
     </div>
   );
 }
+
+// Zoom da armadura: clicar na tag do painel amplia a figura por ~2s
+// só para olhar (toque fecha antes). Quebrada (PA 0) mostra a arte
+// quebrada; sem armadura nem abre (quem chama nem envolve em botão).
+function ArmorZoomOverlay({ char, onClose }) {
+  const armor = ARMOR_BY_NAME[char.armorName];
+  const broken = char.armorHp <= 0;
+  const src = (broken && ARMOR_BROKEN_IMAGES[char.armorName]) || ARMOR_IMAGES[char.armorName];
+  return (
+    <div role="dialog" aria-label={`Armadura de ${char.armorName} de ${char.name}${broken ? ' quebrada' : ''}`}
+      onClick={onClose} className="armor-zoom">
+      <div className="armor-zoom-stage" aria-hidden="true">
+        {src
+          ? <img src={src} alt="" draggable="false" className="armor-zoom-img"
+            style={{ filter: `drop-shadow(0 0 34px ${armor?.color || '#f59e0b'})` }} />
+          : <span className="armor-shattered-emoji">{armor?.icon || '✦'}</span>}
+      </div>
+      <div className="armor-shattered-name">Armadura de {char.armorName}</div>
+      <div className="armor-zoom-sub">{char.name} · PA {char.armorHp}/{char.armorMax}{broken ? ' — quebrada, só Esquiva' : ''}</div>
+      <div className="armor-shattered-hint">toque para fechar</div>
+    </div>
+  );
+}
 const tierBadge = (tier) => tier === 'Ouro'
   ? 'bg-yellow-400/20 border-yellow-300/80 text-yellow-200'
   : tier === 'Prata' ? 'bg-slate-300/20 border-slate-200/60 text-slate-100'
@@ -325,6 +348,7 @@ export default function SantuarioVTT() {
   const [showSpecials, setShowSpecials] = useState(false);
   const [showTests, setShowTests] = useState(false);
   const [shatteredQueue, setShatteredQueue] = useState([]); // figuras de armadura despedaçada
+  const [armorZoom, setArmorZoom] = useState(null); // {key, char} zoom da tag da armadura
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -366,6 +390,16 @@ export default function SantuarioVTT() {
     const t = setTimeout(() => setShatteredQueue((q) => q.slice(1)), 3000);
     return () => clearTimeout(t);
   }, [shattered?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Zoom da armadura fica ~2s e volta sozinho (toque fecha antes).
+  useEffect(() => {
+    if (!armorZoom) return undefined;
+    const t = setTimeout(() => setArmorZoom(null), 2000);
+    return () => clearTimeout(t);
+  }, [armorZoom?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openArmorZoom = (char) => {
+    if (!char || char.armorName === NO_ARMOR || ARMOR_BY_NAME[char.armorName]?.noArmor) return;
+    setArmorZoom({ key: `${char.id}:${Date.now()}`, char });
+  };
   useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
 
@@ -925,6 +959,10 @@ export default function SantuarioVTT() {
         <ArmorShatteredOverlay key={shattered.key} char={shattered.char}
           onClose={() => setShatteredQueue((q) => q.slice(1))} />
       )}
+      {armorZoom && !shattered && (
+        <ArmorZoomOverlay key={armorZoom.key} char={armorZoom.char}
+          onClose={() => setArmorZoom(null)} />
+      )}
       <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col">
         <header className="glass-header shrink-0 px-3 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1029,7 +1067,15 @@ export default function SantuarioVTT() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <ArmorEmblem armor={activeArmor} size={62} broken={active.armorHp <= 0} />
+                    {active.armorName === NO_ARMOR
+                      ? <ArmorEmblem armor={activeArmor} size={62} broken={active.armorHp <= 0} />
+                      : (
+                        <button type="button" onClick={() => openArmorZoom(active)} className="armor-zoom-btn"
+                          title={`Ampliar a armadura de ${active.armorName}`}
+                          aria-label={`Ampliar a armadura de ${active.armorName}`}>
+                          <ArmorEmblem armor={activeArmor} size={62} broken={active.armorHp <= 0} />
+                        </button>
+                      )}
                     <button type="button" onClick={() => setView('ficha')} className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-100">Ficha</button>
                   </div>
                 </div>
@@ -1070,7 +1116,17 @@ export default function SantuarioVTT() {
                         <StatusBadge char={active} always />
                       </div>
                     </div>
-                    <div className="ml-auto"><ArmorEmblem armor={activeArmor} size={72} broken={active.armorHp <= 0} /></div>
+                    <div className="ml-auto">
+                      {active.armorName === NO_ARMOR
+                        ? <ArmorEmblem armor={activeArmor} size={72} broken={active.armorHp <= 0} />
+                        : (
+                          <button type="button" onClick={() => openArmorZoom(active)} className="armor-zoom-btn"
+                            title={`Ampliar a armadura de ${active.armorName}`}
+                            aria-label={`Ampliar a armadura de ${active.armorName}`}>
+                            <ArmorEmblem armor={activeArmor} size={72} broken={active.armorHp <= 0} />
+                          </button>
+                        )}
+                    </div>
                   </div>
                   <div className="mt-2 text-xs text-slate-200">
                     {active.armorName === NO_ARMOR ? <><strong className="text-amber-200">Sem armadura</strong> — {activeArmor?.myth}</> : <>Armadura de <strong className="text-amber-200">{active.armorName}</strong> — {activeArmor?.myth}</>}

@@ -515,3 +515,59 @@ button:disabled {
   font-weight: 700;
   color: rgba(226, 232, 240, 0.65);
 }
+
+/* Zoom da armadura (clique na tag do painel): figura grande ~2s só
+   para olhar, toque fecha. Mesmo palco da despedaçada, clima dourado
+   calmo, sem banner/cacos. z-index abaixo da despedaçada (60). */
+.armor-zoom-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  line-height: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.armor-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 16px;
+  text-align: center;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.22), transparent 55%),
+    radial-gradient(1.4px 1.4px at 18% 22%, rgba(255,255,255,0.9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 82% 16%, rgba(186,230,253,0.85), transparent 60%),
+    radial-gradient(1.4px 1.4px at 70% 82%, rgba(255,255,255,0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 26% 78%, rgba(252,211,77,0.85), transparent 60%),
+    linear-gradient(180deg, rgba(2, 6, 23, 0.94), rgba(10, 8, 24, 0.96));
+  animation: shattered-in 0.22s ease-out;
+}
+.armor-zoom-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.armor-zoom-img {
+  height: min(58dvh, 520px);
+  max-width: 88vw;
+  object-fit: contain;
+  border-radius: 16px;
+  animation: armor-zoom-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes armor-zoom-in {
+  from { transform: scale(0.6); opacity: 0.4; }
+  to { transform: scale(1); opacity: 1; }
+}
+.armor-zoom-sub {
+  font-size: 13px;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #fde68a;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
