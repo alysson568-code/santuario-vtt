@@ -55,6 +55,51 @@ export function randomInt(max, randomValues) {
 }
 export const d6 = (randomValues) => randomInt(6, randomValues) + 1;
 export const pick = (arr, randomValues) => arr[randomInt(arr.length, randomValues)];
+
+// Nomes sorteáveis da ficha: personagens dos animes — CDZ clássico,
+// Lost Canvas, Saintia Shô, Soul of Gold e Fuma no Kojiro — separados
+// pelo gênero escolhido (Cavaleiro/Amazona), valendo para jogador e NPC.
+export const RANDOM_MALE_NAMES = [
+  'Seiya', 'Shiryu', 'Hyoga', 'Shun', 'Ikki', 'Jabu', 'Ichi', 'Ban',
+  'Geki', 'Nachi', 'Mu', 'Aldebaran', 'Saga', 'Aiolia', 'Shaka', 'Dohko',
+  'Milo', 'Aiolos', 'Shura', 'Camus', 'Afrodite', 'Kanon', 'Misty', 'Moses',
+  'Asterion', 'Babel', 'Jamian', 'Algol', 'Sirius', 'Dio', 'Algethi', 'Capella',
+  'Dante', 'Orfeu', 'Tremy', 'Shiva', 'Agora', 'Arachne', 'Daidalos', 'Siegfried',
+  'Hagen', 'Thor', 'Alberich', 'Fenrir', 'Mime', 'Bud', 'Syd', 'Julian',
+  'Isaak', 'Baian', 'Io', 'Krishna', 'Kasa', 'Sorento', 'Radamanthys', 'Minos',
+  'Aiacos', 'Valentine', 'Sylphid', 'Gordon', 'Queen', 'Faraó', 'Lune', 'Niobe',
+  'Myu', 'Giganto', 'Zelos', 'Iwan', 'Rock', 'Stand', 'Cheshire', 'Tatsumi',
+  'Mitsumasa', 'Guilty', 'Cassios', 'Kiki', 'Shion', 'Abel', 'Atlas', 'Berengue',
+  'Jaoh', 'Loki', 'Touma', 'Ícaro', 'Tenma', 'Alone', 'Yato', 'Hasgard',
+  'Aspros', 'Deuteros', 'Manigoldo', 'Regulus', 'Asmita', 'Kardia', 'Sísifo', 'El Cid',
+  'Albafica', 'Sage', 'Hakurei', 'Kagaho', 'Tokusa', 'Yoma', 'Flegias', 'Fedor',
+  'Wimber', 'Teneo', 'Saro', 'Junkers', 'Douglas', 'Rigel', 'Georg', 'Juan',
+  'Aeson', 'Arcturus', 'Klaus', 'Phonos', 'Frodi', 'Sigmund', 'Surtr', 'Fafner',
+  'Utgardar', 'Baldr', 'Heracles', 'Andreas', 'Kojiro', 'Ryoma', 'Musashi', 'Kirikaze',
+  'Ryuho', 'Kou', 'Shoryu', 'Rinpyo', 'Kosuke', 'Byakko', 'Shiranui', 'Shien',
+  'Raiden', 'Anki', 'Kurojishi', 'Yosui', 'Kagero', 'Sigma', 'Soshi', 'Nero',
+  'Oz', 'Jackal', 'Kabutomaru', 'Juzo', 'Majin', 'Enrai', 'Shimon', 'Muma',
+  'Rahien', 'Raizo', 'Máscara da Morte',
+];
+export const RANDOM_FEMALE_NAMES = [
+  'Saori', 'Marin', 'Shina', 'June', 'Miho', 'Seika', 'Esmeralda', 'Hilda',
+  'Freya', 'Flare', 'Pandora', 'Thetis', 'Eurydice', 'Natassia', 'Éris', 'Ártemis',
+  'Ker', 'Geist', 'Callisto', 'Eri', 'Sasha', 'Yuzuriha', 'Partita', 'Serinsa',
+  'Violet', 'Calvera', 'Agasha', 'Shoko', 'Kyoko', 'Mii', 'Xiaoling', 'Katya',
+  'Erda', 'Mayura', 'Olivia', 'Rebecca', 'Alicia', 'Ate', 'Emony', 'Mania',
+  'Dysnomia', 'Rumi', 'Mirai', 'Mito', 'Lifya', 'Helena', 'Himeko', 'Ranko',
+  'Erina', 'Yasha', 'Komomo',
+];
+const nameKey = (name) => String(name || '').trim().toLocaleLowerCase('pt-BR');
+// Sorteia sem repetir o nome atual nem nomes já usados na sala (se houver
+// alternativa). Só muda quando o botão é tocado; tocar de novo sorteia outro.
+export function randomName(gender, { current = '', taken = [] } = {}, randomValues) {
+  const pool = gender === 'amazona' ? RANDOM_FEMALE_NAMES : RANDOM_MALE_NAMES;
+  const blocked = new Set([current, ...taken].map(nameKey).filter(Boolean));
+  const free = pool.filter((name) => !blocked.has(nameKey(name)));
+  const choices = free.length ? free : pool.filter((name) => nameKey(name) !== nameKey(current));
+  return pick(choices.length ? choices : pool, randomValues);
+}
 export function uid(prefix, randomValues) {
   const rand = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(36, randomValues)]).join('');
   return `${prefix}_${Date.now().toString(36)}_${rand}`;

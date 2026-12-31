@@ -12,13 +12,13 @@ import {
 import { FIREBASE_CONFIG } from './lib/firebaseConfig.js';
 import {
   ACTION_PHRASES, ALL_ARMORS, ARMOR_BY_NAME, ARMOR_GROUPS,
-  LIFE_PHRASES, RANDOM_NAMES, SCENES,
+  LIFE_PHRASES, SCENES,
 } from './lib/armors.js';
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
-  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick,
+  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
@@ -705,6 +705,13 @@ export default function SantuarioVTT() {
     pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, isNpc: form.isNpc,
     taken: takenArmors(editId), current: form.armorName,
   }) : [];
+  const takenNames = (exceptId) => chars.filter((c) => c.id !== exceptId).map((c) => c.name);
+  // Botão ao lado do nome: sorteia só o nome (pelo gênero escolhido, jogador
+  // ou NPC), sem tocar no resto da ficha e sem gastar o Aleatório da ficha.
+  const randomizeName = () => {
+    if (!form) return;
+    setForm({ ...form, name: randomName(form.gender, { current: form.name, taken: takenNames(editId) }) });
+  };
   const randomizeForm = () => {
     if (!form || (!gm && form.randomUsed)) return;
     const allowed = allowedArmors({
@@ -713,7 +720,7 @@ export default function SantuarioVTT() {
     const pool = allowed.filter((a) => !a.noArmor && !a.repeatable);
     const armor = pick(pool.length ? pool : ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor));
     setForm({
-      ...form, name: pick(RANDOM_NAMES), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
+      ...form, name: randomName(form.gender, { current: form.name, taken: takenNames(editId) }), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
       randomUsed: gm ? form.randomUsed : true,
     });
@@ -1250,8 +1257,14 @@ export default function SantuarioVTT() {
                 <button type="button" onClick={() => setModal(false)} className="h-7 w-7 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
               </div>
             </div>
-            <input value={form.name} maxLength={LIMITS.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Nome do personagem" className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
+            <div className="flex gap-2">
+              <input value={form.name} maxLength={LIMITS.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Nome do personagem" className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none focus:border-amber-400" />
+              <button type="button" onClick={randomizeName} title="Sortear nome dos animes" aria-label="Sortear nome dos animes"
+                className="shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/20 px-3 py-2.5 text-xs font-bold text-amber-200 active:bg-amber-500/35">
+                🎲 Nomes
+              </button>
+            </div>
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-400">{form.isNpc ? (form.gender === 'amazona' ? 'Rosto da NPC Amazona' : 'Rosto do NPC Cavaleiro') : form.gender === 'amazona' ? 'Rosto da Amazona' : 'Rosto do Cavaleiro'}</span>

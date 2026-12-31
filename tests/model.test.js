@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
   allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
-  NO_ARMOR, TESTS, paMax, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
+  NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
@@ -288,4 +288,27 @@ test('cartão [IMG:id]: código em qualquer posição, legenda limpa, id toleran
   // mensagem comum não vira cartão
   assert.equal(parseImgCard('Ele surge das trevas!'), null);
   assert.equal(parseImgCard(''), null);
+});
+
+
+test('nome aleatório: gênero, sem repetir atual/usados, toque sorteia outro', () => {
+  const zero = (arr) => { arr[0] = 0; return arr; };
+  assert.ok(RANDOM_MALE_NAMES.length >= 100);
+  for (const n of ['Seiya','Tenma','Frodi','Kojiro','Rigel']) assert.ok(RANDOM_MALE_NAMES.includes(n), n);
+  assert.ok(RANDOM_FEMALE_NAMES.length >= 50);
+  for (const n of ['Saori','Yuzuriha','Shoko','Lifya','Himeko']) assert.ok(RANDOM_FEMALE_NAMES.includes(n), n);
+  assert.equal(new Set(RANDOM_MALE_NAMES).size, RANDOM_MALE_NAMES.length);
+  assert.equal(new Set(RANDOM_FEMALE_NAMES).size, RANDOM_FEMALE_NAMES.length);
+  assert.ok(RANDOM_MALE_NAMES.includes(randomName('cavaleiro', {}, zero)));
+  assert.ok(RANDOM_FEMALE_NAMES.includes(randomName('amazona', {}, zero)));
+  // não repete o nome que já está no campo: tocar de novo traz outro
+  const first = randomName('cavaleiro', {}, zero);
+  assert.notEqual(randomName('cavaleiro', { current: first }, zero), first);
+  const firstF = randomName('amazona', {}, zero);
+  assert.notEqual(randomName('amazona', { current: firstF }, zero), firstF);
+  // evita nome já usado por outra ficha da sala quando há alternativa
+  const taken = RANDOM_MALE_NAMES.slice(0, -1);
+  assert.equal(randomName('cavaleiro', { taken }, zero), RANDOM_MALE_NAMES.at(-1));
+  // todos os nomes cabem no limite da ficha
+  assert.ok([...RANDOM_MALE_NAMES, ...RANDOM_FEMALE_NAMES].every((n) => n.length <= 40));
 });
