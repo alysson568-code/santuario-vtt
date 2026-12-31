@@ -244,9 +244,10 @@ function ChipZoomOverlay({ char, onClose }) {
         )}
       </div>
       <div className="armor-shattered-name">{char.name}{char.hidden ? ' 🙈' : ''}</div>
-      <div className="armor-zoom-sub">
-        {st.icon} PV {char.hp}/{char.hpMax} · {st.label}
-        {noArmor ? ' · Sem armadura' : ` · Armadura de ${armor.name} · PA ${char.armorHp}/${char.armorMax}${broken ? ' — quebrada, só Esquiva' : ''}`}
+      <div className="armor-zoom-sub chip-zoom-sub">
+        <div>{st.icon} PV {char.hp}/{char.hpMax} · {st.label}</div>
+        <div>{noArmor ? 'Sem armadura' : `Armadura de ${armor.name} · PA ${char.armorHp}/${char.armorMax}${broken ? ' — quebrada' : ''}`}</div>
+        {broken && <div>só Esquiva</div>}
       </div>
       <div className="armor-shattered-hint">toque para fechar</div>
     </div>
