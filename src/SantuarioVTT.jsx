@@ -212,6 +212,17 @@ function ArmorZoomOverlay({ char, onClose }) {
     </div>
   );
 }
+// Espiada no cenário: tocar no fundo livre do chat mostra a imagem do
+// cenário em tela cheia, SEM escrita e sem véu, por 1,5s (toque fecha).
+function ScenePeekOverlay({ sceneId, onClose }) {
+  const img = SCENE_IMAGES[sceneId];
+  const label = SCENES.find((s) => s.id === sceneId)?.label || 'Cenário';
+  return (
+    <div role="dialog" aria-label={`Cenário ${label} em tela cheia`}
+      onClick={onClose} className="scene-peek"
+      style={img ? { backgroundImage: `url("${img}")` } : undefined} />
+  );
+}
 const tierBadge = (tier) => tier === 'Ouro'
   ? 'bg-yellow-400/20 border-yellow-300/80 text-yellow-200'
   : tier === 'Prata' ? 'bg-slate-300/20 border-slate-200/60 text-slate-100'
@@ -349,6 +360,7 @@ export default function SantuarioVTT() {
   const [showTests, setShowTests] = useState(false);
   const [shatteredQueue, setShatteredQueue] = useState([]); // figuras de armadura despedaçada
   const [armorZoom, setArmorZoom] = useState(null); // {key, char} zoom da tag da armadura
+  const [scenePeek, setScenePeek] = useState(null); // {key, sceneId} espiada no cenário
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -359,6 +371,7 @@ export default function SantuarioVTT() {
   const [armorReinoTab, setArmorReinoTab] = useState('Santuario'); // aba de reino do seletor de armadura
 
   const endRef = useRef(null);
+  const chatTapRef = useRef(null); // posição do toque no fundo do chat (anti-rolagem)
   const charsRef = useRef(chars);
   const slicesRef = useRef({ charMap: {}, deleted: {}, newMsgs: [] });
   const localRef = useRef(false);
@@ -400,6 +413,23 @@ export default function SantuarioVTT() {
   const openArmorZoom = (char) => {
     if (!char || char.armorName === NO_ARMOR || ARMOR_BY_NAME[char.armorName]?.noArmor) return;
     setArmorZoom({ key: `${char.id}:${Date.now()}`, char });
+  };
+  // Espiada no cenário fica 1,5s e volta sozinha (toque fecha antes).
+  useEffect(() => {
+    if (!scenePeek) return undefined;
+    const t = setTimeout(() => setScenePeek(null), 1500);
+    return () => clearTimeout(t);
+  }, [scenePeek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openScenePeek = () => setScenePeek({ key: `${sceneId}:${Date.now()}`, sceneId });
+  // Toque no fundo LIVRE do chat abre a espiada. Balão, cartão, rosto,
+  // botão/link/campo e o botão de mensagens antigas não abrem; arrastar
+  // para rolar também não (distância do toque conferida no clique).
+  const onChatBackgroundTap = (e) => {
+    const down = chatTapRef.current;
+    chatTapRef.current = null;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
+    if (e.target.closest('button, a, input, select, textarea, .wa-bubble-me, .wa-bubble-other, .roll-card, .narrate-card, .tag-ouro')) return;
+    openScenePeek();
   };
   useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
@@ -968,6 +998,10 @@ export default function SantuarioVTT() {
         <ArmorZoomOverlay key={armorZoom.key} char={armorZoom.char}
           onClose={() => setArmorZoom(null)} />
       )}
+      {scenePeek && !shattered && !armorZoom && (
+        <ScenePeekOverlay key={scenePeek.key} sceneId={scenePeek.sceneId}
+          onClose={() => setScenePeek(null)} />
+      )}
       <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col">
         <header className="glass-header shrink-0 px-3 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1004,7 +1038,8 @@ export default function SantuarioVTT() {
                 </>
               ) : (
                 <>
-                  <span className="rounded-lg border border-slate-700/80 bg-slate-900/90 px-2 py-1.5 text-xs text-slate-300">{SCENES.find((s) => s.id === sceneId)?.label}</span>
+                  <button type="button" onClick={openScenePeek} title="Ver o cenário em tela cheia"
+                    className="rounded-lg border border-slate-700/80 bg-slate-900/90 px-2 py-1.5 text-xs text-slate-300">{SCENES.find((s) => s.id === sceneId)?.label}</button>
                   <button type="button" onClick={() => { setGmInput(''); setGmError(''); setGmModal(true); }} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold"><Crown className="inline h-3.5 w-3.5" /> GM</button>
                 </>
               )}
@@ -1029,7 +1064,9 @@ export default function SantuarioVTT() {
 
         {view === 'chat' ? (
           <>
-            <main className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+            <main className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3"
+              onPointerDown={(e) => { chatTapRef.current = { x: e.clientX, y: e.clientY }; }}
+              onClick={onChatBackgroundTap}>
               {hasOlder && (
                 <div className="text-center">
                   <button type="button" onClick={() => setMsgLimit((n) => n + MSG_PAGE_SIZE)} className="btn-arcano rounded-full px-3 py-1 text-[11px] font-bold">Ver mensagens anteriores</button>

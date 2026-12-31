@@ -571,3 +571,24 @@ button:disabled {
   color: #fde68a;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
 }
+
+/* Espiada no cenário (toque no fundo livre do chat ou no nome do
+   cenário): imagem do fundo em tela cheia, sem escrita e sem véu,
+   por 1,5s; toque fecha. z-index abaixo dos modais (50), do zoom da
+   armadura (55) e da despedaçada (60). */
+.scene-peek {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  cursor: pointer;
+  background-color: #050b1f;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  animation: scene-peek-in 0.25s ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+@keyframes scene-peek-in {
+  from { opacity: 0; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1); }
+}
