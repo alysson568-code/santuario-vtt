@@ -18,7 +18,8 @@ import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, isPredictableRoomCode, mergeCharacters,
-  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, pick,
+  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick,
+  resolveArmorByImgId, resolveSceneByImgId,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
@@ -810,26 +811,32 @@ export default function SantuarioVTT() {
         </div>
       );
     }
-    // Cartão de imagem [IMG:id] legenda — id de armadura, cenário ou rosto
-    const imgCard = m.text.match(/^\[IMG:([^\]]+)\]\s*(.*)$/s);
+    // Cartão de imagem [IMG:id] legenda — id de armadura, cenário ou rosto.
+    // Parser tolerante (model.js): código em qualquer posição, texto ao
+    // redor vira legenda e o literal nunca aparece para os jogadores.
+    const imgCard = parseImgCard(m.text);
     if (imgCard) {
-      const armor = ARMOR_BY_NAME[imgCard[1]] || ALL_ARMORS.find((a) => a.name.toLowerCase() === imgCard[1].toLowerCase());
-      const scene = SCENES.find((s) => s.id === imgCard[1]);
-      const faceSrc = FACE_IMAGES[imgCard[1]];
+      const armor = resolveArmorByImgId(imgCard.id);
+      const scene = resolveSceneByImgId(imgCard.id);
+      const faceSrc = FACE_IMAGES[imgCard.id] || FACE_IMAGES[imgCard.id.toLowerCase()];
       const armorSrc = armor ? ARMOR_IMAGES[armor.name] : null;
-      const sceneSrc = SCENE_IMAGES[imgCard[1]];
+      const sceneSrc = scene ? SCENE_IMAGES[scene.id] : SCENE_IMAGES[imgCard.id];
       return (
         <div key={m.id} className="flex justify-center">
-          <div className="narrate-card w-64 max-w-[92%] p-3 text-center">
-            {faceSrc || sceneSrc || armorSrc
-              ? <img src={faceSrc || sceneSrc || armorSrc} alt="" className="mx-auto aspect-square w-56 max-w-full rounded-2xl object-cover" />
-              : (
-                <div className="mx-auto flex aspect-square w-56 max-w-full items-center justify-center rounded-2xl text-8xl"
-                  style={{ background: armor ? `radial-gradient(circle at 50% 35%, ${armor.color}55, rgba(5,12,36,0.9) 70%)` : 'rgba(5,12,36,0.9)', border: `2px solid ${armor?.color || '#f59e0b'}` }}>
-                  {armor?.icon || (scene ? '🏛️' : '✦')}
-                </div>
-              )}
-            <div className="mt-2 text-sm font-extrabold text-amber-200">{imgCard[2] || armor?.name || scene?.label || ''}</div>
+          {/* Cartão no tamanho da tag: imagem recortada dentro da
+              moldura dourada, sem vazar, cantos seguindo a borda */}
+          <div className="w-[84px] max-w-[92%] text-center">
+            <span className="tag-ouro tag-ouro-armor" style={{ borderRadius: 12, boxShadow: '0 0 14px rgba(245,158,11,0.45)' }}>
+              {faceSrc || sceneSrc || armorSrc
+                ? <img src={faceSrc || sceneSrc || armorSrc} alt="" className="block h-[128px] w-[68px] object-cover" style={{ borderRadius: 8 }} />
+                : (
+                  <span className="flex h-[128px] w-[68px] items-center justify-center text-4xl"
+                    style={{ borderRadius: 8, background: armor ? `radial-gradient(circle at 50% 35%, ${armor.color}55, rgba(5,12,36,0.9) 70%)` : 'rgba(5,12,36,0.9)' }}>
+                    {armor?.icon || (scene ? '🏛️' : '✦')}
+                  </span>
+                )}
+            </span>
+            <div className="mt-1.5 whitespace-pre-line text-[10px] font-extrabold leading-tight text-amber-200">{imgCard.caption || armor?.name || scene?.label || imgCard.id}</div>
           </div>
         </div>
       );

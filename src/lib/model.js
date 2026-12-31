@@ -360,6 +360,52 @@ export function detectArmorBreaks(prevChars, nextChars, { gm = false } = {}) {
     return canSeeChar(c, { gm });
   });
 }
+// Cartão de imagem [IMG:id] do Narrador. O parser aceita o código em
+// qualquer posição da mensagem (texto/emoji/quebra de linha antes ou
+// depois viram legenda), caixa e espaços internos livres — antes o
+// regex ancorado no início fazia "[IMG:Belerofonte]" com qualquer
+// prefixo sair como texto literal no balão (bug de 2026-12-30).
+// O casamento do id ignora acento/caixa e aceita parte inequívoca do
+// nome da armadura/cenário (ex.: "Belerofonte", "Cavaleiro Negro de
+// Belerofonte", "pegaso"). Id sem arte ainda vira cartão com fallback:
+// o código literal nunca aparece para os jogadores.
+export function normalizeLookup(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().trim().replace(/\s+/g, ' ');
+}
+export function parseImgCard(text) {
+  const raw = String(text || '');
+  const m = raw.match(/\[IMG:\s*([^\]]*?)\s*\]/i);
+  if (!m) return null;
+  const clean = (s) => s.replace(/\[IMG:[^\]]*\]/gi, '').replace(/[ \t]+/g, ' ').trim();
+  const before = clean(raw.slice(0, m.index));
+  const after = clean(raw.slice(m.index + m[0].length));
+  return { id: m[1].trim(), before, after, caption: [before, after].filter(Boolean).join('\n') };
+}
+function resolveByLookup(id, entries, keysOf) {
+  const key = normalizeLookup(id);
+  if (!key) return null;
+  const exact = entries.find((e) => keysOf(e).some((k) => normalizeLookup(k) === key));
+  if (exact) return exact;
+  if (key.length < 3) return null;
+  // Id que contém o nome ("Cavaleiro Negro de Belerofonte", "LeaoMenor"):
+  // vence o nome mais longo, se inequívoco.
+  const squash = (s) => s.replace(/\s+/g, '');
+  const contained = entries
+    .map((e) => ({ e, len: Math.max(0, ...keysOf(e).map((k) => squash(normalizeLookup(k))).filter((n) => n && squash(key).includes(n)).map((n) => n.length)) }))
+    .filter((x) => x.len > 0)
+    .sort((a, b) => b.len - a.len);
+  if (contained.length) return contained.length === 1 || contained[0].len > contained[1].len ? contained[0].e : null;
+  // Parte do nome ("Belerof"): só quando aponta para uma entrada só.
+  const partial = entries.filter((e) => keysOf(e).some((k) => normalizeLookup(k).includes(key)));
+  return partial.length === 1 ? partial[0] : null;
+}
+export function resolveArmorByImgId(id) {
+  return resolveByLookup(id, ALL_ARMORS, (a) => [a.name]);
+}
+export function resolveSceneByImgId(id) {
+  return resolveByLookup(id, SCENES, (s) => [s.id, s.label]);
+}
 // Status de vida: escada do Grimório sobre o original (0 Desmaiado, -1 Morto).
 export function charStatus(hp, hpMax) {
   const max = Math.max(1, Number(hpMax) || 1);

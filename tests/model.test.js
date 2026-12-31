@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, sortCharsForScene,
+  allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
   NO_ARMOR, TESTS, paMax, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -236,4 +236,45 @@ test('armadura despedaçada: só na transição PA >0 -> 0', () => {
   // NPC oculto: jogador não vê a figura (não vaza), GM vê
   assert.deepEqual(detectArmorBreaks([vilao(1, { hidden: true })], [vilao(0, { hidden: true })]), []);
   assert.equal(detectArmorBreaks([vilao(1, { hidden: true })], [vilao(0, { hidden: true })], { gm: true }).length, 1);
+});
+
+test('cartão [IMG:id]: código em qualquer posição, legenda limpa, id tolerante', () => {
+  // caso do bug (2026-12-30): apresentação do vilão na SANT01
+  const puro = parseImgCard('[IMG:Belerofonte]');
+  assert.equal(puro.id, 'Belerofonte');
+  assert.equal(puro.caption, '');
+  assert.equal(resolveArmorByImgId(puro.id)?.name, 'Belerofonte');
+  // prefixo (texto/emoji/quebra/espaços) não pode derrubar o cartão
+  for (const texto of [
+    '✦ Ele surge das trevas!\n[IMG:Belerofonte] Cavaleiro Negro — PV 10/10',
+    '\n  [IMG:Belerofonte] Cavaleiro Negro',
+    '⚠️ [img: belerofonte ]',
+  ]) {
+    const card = parseImgCard(texto);
+    assert.ok(card, texto);
+    assert.equal(resolveArmorByImgId(card.id)?.name, 'Belerofonte', texto);
+    assert.ok(!card.caption.includes('[IMG'), texto); // literal nunca vaza
+  }
+  const comLegenda = parseImgCard('✦ Ele surge das trevas!\n[IMG:Belerofonte] Cavaleiro Negro — PV 10/10');
+  assert.equal(comLegenda.caption, '✦ Ele surge das trevas!\nCavaleiro Negro — PV 10/10');
+  // casamento sem acento/caixa e por parte inequívoca do nome
+  assert.equal(resolveArmorByImgId('pegaso')?.name, 'Pégaso');
+  assert.equal(resolveArmorByImgId('Cavaleiro Negro de Belerofonte')?.name, 'Belerofonte');
+  assert.equal(resolveArmorByImgId('Belerof')?.name, 'Belerofonte');
+  assert.equal(resolveArmorByImgId('Leão')?.name, 'Leão'); // exato vence Leão Menor
+  assert.equal(resolveArmorByImgId('LeaoMenor')?.name, 'Leão Menor'); // nome mais longo vence
+  assert.equal(resolveSceneByImgId('rodorio')?.label, 'Vilarejo de Rodório');
+  assert.equal(resolveSceneByImgId('Vilarejo de Rodorio')?.id, 'rodorio');
+  // id inexistente/vazio: sem arte, mas ainda é cartão (fallback), sem literal
+  const desconhecido = parseImgCard('[IMG:ZumbiAncestral] Ele desperta!');
+  assert.equal(resolveArmorByImgId(desconhecido.id), null);
+  assert.equal(resolveSceneByImgId(desconhecido.id), null);
+  assert.equal(desconhecido.caption, 'Ele desperta!');
+  assert.equal(parseImgCard('[IMG:] legenda').id, '');
+  assert.equal(resolveArmorByImgId(''), null);
+  // segundo código na mesma mensagem também some da legenda
+  assert.equal(parseImgCard('[IMG:Belerofonte] a [IMG:Cicno] b').caption, 'a b');
+  // mensagem comum não vira cartão
+  assert.equal(parseImgCard('Ele surge das trevas!'), null);
+  assert.equal(parseImgCard(''), null);
 });
