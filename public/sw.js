@@ -1,8 +1,8 @@
 // Service worker mínimo: permite instalar o Santuário como aplicativo.
 // Rede primeiro (o jogo é tempo real); cache só como reserva da casca.
-const CACHE = 'santuario-v1';
+const CACHE = 'santuario-v2';
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg?v=templo'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
