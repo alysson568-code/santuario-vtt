@@ -582,6 +582,45 @@ export const ARMOR_GROUPS = [
         ]
       },
       {
+        "name": "Soldado Asgardiano",
+        "icon": "❄️",
+        "color": "#2dd4bf",
+        "minPts": 0,
+        "repeatable": true,
+        "myth": "Soldado raso de Asgard: elmo de chifres, pele de fera e metal fosco do norte.",
+        "specials": [
+          "Machado do Norte",
+          "Investida do Gelo",
+          "Grito de Asgard"
+        ]
+      },
+      {
+        "name": "Soldado Marina",
+        "icon": "🌊",
+        "color": "#06b6d4",
+        "minPts": 0,
+        "repeatable": true,
+        "myth": "Soldado raso da Fortaleza de Poseidon: escamas simples e barbatanas.",
+        "specials": [
+          "Corrente da Fortaleza",
+          "Investida da Maré",
+          "Grito de Poseidon"
+        ]
+      },
+      {
+        "name": "Espectro Raso",
+        "icon": "💀",
+        "color": "#94a3b8",
+        "minPts": 0,
+        "repeatable": true,
+        "myth": "Espectro raso de Hades: surplice cinzenta de espinhos e foice.",
+        "specials": [
+          "Foice do Submundo",
+          "Investida Sombria",
+          "Grito dos Mortos"
+        ]
+      },
+      {
         "name": "Belerofonte",
         "icon": "🐴",
         "color": "#64748b",
@@ -1152,7 +1191,28 @@ export const ARMOR_GROUPS = [
     ]
   }
 ];
-export const ALL_ARMORS = ARMOR_GROUPS.flatMap((g)=>g.items.map((item)=>({...item,tier:g.tier,minPts:item.minPts??g.minPts,specialOnly:Boolean(g.specialOnly)})));
+// Reinos das armaduras (só organização do seletor; o nome gravado na ficha
+// não muda, então não mexe no Firebase). Fortaleza = Poseidon/Marinas.
+// Santuário: Atena (jogadores, Soldado Raso e Cavaleiros Negros).
+// Asgard: Guerreiros Deuses. Submundo: Espectros e Juízes de Hades.
+export const ARMOR_REINOS = [
+  { id: 'Santuario', label: 'Santuário', icon: '🏛️' },
+  { id: 'Asgard', label: 'Asgard', icon: '❄️' },
+  { id: 'Fortaleza', label: 'Fortaleza', icon: '🌊' },
+  { id: 'Submundo', label: 'Submundo', icon: '💀' },
+];
+const REINO_POR_ARMADURA = {
+  Asgard: ['Soldado Asgardiano', 'Dubhe Alfa', 'Merak Beta', 'Phecda Gama', 'Megrez Delta', 'Alioth Épsilon', 'Mizar Zeta', 'Benetnash Eta'],
+  Fortaleza: ['Soldado Marina', 'Dragão Marinho', 'Scylla', 'Chrysaor', 'Sirene', 'Lyumnades', 'Kraken', 'Hipocampo'],
+  Submundo: [
+    'Espectro Raso', 'Sapo', 'Verme', 'Morcego', 'Cait Sith', 'Sylph', 'Dullahan', 'Elfo', 'Górgona', 'Deep', 'Ciclope', 'Kagebōshi', 'Esqueleto',
+    'Papillon', 'Esfinge', 'Basilisco', 'Minotauro', 'Harpia', 'Alrune', 'Balron', 'Aqueronte', 'Golem', 'Troll', 'Licaon', 'Besouro Mortal',
+    'Wyvern', 'Garuda', 'Grifo',
+  ],
+};
+export const armorReino = (name) => Object.entries(REINO_POR_ARMADURA).find(([, nomes]) => nomes.includes(name))?.[0] || 'Santuario';
+export const reinoLabel = (id) => ARMOR_REINOS.find((r) => r.id === id)?.label || id;
+export const ALL_ARMORS = ARMOR_GROUPS.flatMap((g)=>g.items.map((item)=>({...item,tier:g.tier,minPts:item.minPts??g.minPts,specialOnly:Boolean(g.specialOnly),reino:armorReino(item.name)})));
 export const ARMOR_BY_NAME = Object.fromEntries(ALL_ARMORS.map((a)=>[a.name,a]));
 export const AVATAR_FACES = ["🧑","🧑🏻","🧑🏼","🧑🏽","🧑🏿","🧔🏻","🧔🏻‍♂️","🧔🏼","🧔🏼‍♀️","🧔🏾‍♀️","👩","👩🏻","👩🏼","👩🏾","👩🏿","👴🏻","👴🏼","👴🏾","👨🏻","💀"];
 export const RANDOM_NAMES = ["Seiya","Shiryu","Hyoga","Shun","Ikki","Mu","Aldebaran","Saga","Máscara da Morte","Aiolia","Shaka","Dohko","Milo","Aiolos","Shura","Camus","Afrodite","Marin","Shaina","Orfeu"];

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { FIREBASE_CONFIG } from './lib/firebaseConfig.js';
 import {
-  ACTION_PHRASES, ALL_ARMORS, ARMOR_BY_NAME, ARMOR_GROUPS,
+  ACTION_PHRASES, ALL_ARMORS, ARMOR_BY_NAME, ARMOR_GROUPS, ARMOR_REINOS, armorReino, reinoLabel,
   LIFE_PHRASES, SCENES,
 } from './lib/armors.js';
 import {
@@ -356,6 +356,7 @@ export default function SantuarioVTT() {
   const [roomModal, setRoomModal] = useState(false);
   const [roomInput, setRoomInput] = useState('');
   const [form, setForm] = useState(null);
+  const [armorReinoTab, setArmorReinoTab] = useState('Santuario'); // aba de reino do seletor de armadura
 
   const endRef = useRef(null);
   const charsRef = useRef(chars);
@@ -717,6 +718,7 @@ export default function SantuarioVTT() {
       ? ARMOR_BY_NAME['Soldado Raso']
       : (ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor).find((a) => !takenA.has(a.name)) || ARMOR_BY_NAME['Pégaso']);
     setEditId(null);
+    setArmorReinoTab(armorReino(armor.name));
     setForm({
       name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
       attrs: isNpc ? { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 } : { ...DEFAULT_ATTRS }, cosmoMax: isNpc ? 3 : 6,
@@ -726,6 +728,7 @@ export default function SantuarioVTT() {
   };
   const openEdit = (char) => {
     setEditId(char.id);
+    setArmorReinoTab(armorReino(char.armorName));
     setForm({
       name: char.name, avatar: char.avatar, gender: (FEMALE_FACES.includes(char.avatar) || NPC_FEMALE_FACES.includes(char.avatar)) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
       isNpc: char.isNpc, attrs: { ...char.attrs }, cosmoMax: char.cosmoMax,
@@ -751,8 +754,10 @@ export default function SantuarioVTT() {
     const allowed = allowedArmors({
       pts: formPts, isNew: !editId, isGM: gm, unlockSpecials, isNpc: form.isNpc, taken: takenArmors(editId),
     });
-    const pool = allowed.filter((a) => !a.noArmor && !a.repeatable);
+    const poolReino = allowed.filter((a) => !a.noArmor && !a.repeatable && a.reino === armorReinoTab);
+    const pool = poolReino.length ? poolReino : allowed.filter((a) => !a.noArmor && !a.repeatable);
     const armor = pick(pool.length ? pool : ALL_ARMORS.filter((a) => a.tier === 'Bronze' && !a.specialOnly && !a.noArmor));
+    setArmorReinoTab(armorReino(armor.name));
     setForm({
       ...form, name: randomName(form.gender, { current: form.name, taken: takenNames(editId) }), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
       armorName: armor.name, color: armor.color, specials: [...armor.specials],
@@ -1346,15 +1351,34 @@ export default function SantuarioVTT() {
               {!editId && !gm && !form.isNpc && <span className="text-slate-400">Ficha nova começa de Bronze; evolua os pontos para Prata/Ouro.</span>}
             </div>
             <div>
-              <div className="mb-1 text-xs font-semibold text-slate-400">Armadura / Constelação</div>
-              <select value={form.armorName}
-                onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials] }); }}
+              <div className="mb-1 text-xs font-semibold text-slate-400">Armadura / Reino</div>
+              <div className="mb-1.5 grid grid-cols-4 gap-1" role="tablist" aria-label="Reino da armadura">
+                {ARMOR_REINOS.map((r) => {
+                  const qtd = formAllowed.filter((a) => a.reino === r.id).length;
+                  const ativa = armorReinoTab === r.id;
+                  return (
+                    <button key={r.id} type="button" role="tab" aria-selected={ativa} disabled={!qtd}
+                      onClick={() => setArmorReinoTab(r.id)}
+                      className={`rounded-lg border px-1 py-1.5 text-[11px] font-bold leading-tight disabled:cursor-not-allowed disabled:opacity-35 ${ativa ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-400'}`}>
+                      <span className="block">{r.icon} {r.label}</span>
+                      <span className="block text-[9px] font-semibold opacity-80">{qtd} armadura{qtd === 1 ? '' : 's'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <select value={form.armorName} aria-label={`Armadura de ${reinoLabel(armorReinoTab)}`}
+                onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setArmorReinoTab(armorReino(a.name)); setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials] }); }}
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none">
+                {armorReino(form.armorName) !== armorReinoTab && ARMOR_BY_NAME[form.armorName] && (
+                  <optgroup label={`Atual · ${reinoLabel(armorReino(form.armorName))}`}>
+                    <option value={form.armorName}>{ARMOR_BY_NAME[form.armorName].icon} {form.armorName}</option>
+                  </optgroup>
+                )}
                 {ARMOR_GROUPS.map((g) => {
-                  const items = formAllowed.filter((a) => a.tier === g.tier && Boolean(a.specialOnly) === Boolean(g.specialOnly));
+                  const items = formAllowed.filter((a) => a.reino === armorReinoTab && a.tier === g.tier && Boolean(a.specialOnly) === Boolean(g.specialOnly));
                   if (!items.length) return null;
                   return (
-                    <optgroup key={g.label} label={g.label}>
+                    <optgroup key={g.label} label={`${reinoLabel(armorReinoTab)} · ${g.label}`}>
                       {items.map((a) => <option key={a.name} value={a.name}>{a.icon} {a.name}{a.noArmor ? ' (PA 0, só Esquiva)' : ` (${a.minPts}+ pts)`}</option>)}
                     </optgroup>
                   );
@@ -1368,6 +1392,7 @@ export default function SantuarioVTT() {
                 <div className="truncate text-sm font-extrabold text-white">{form.armorName}</div>
                 <div className="mt-0.5 flex items-center gap-2">
                   <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${tierBadge(ARMOR_BY_NAME[form.armorName]?.tier)}`}>{ARMOR_BY_NAME[form.armorName]?.tier}</span>
+                  <span className="shrink-0 rounded border border-slate-600 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{ARMOR_REINOS.find((r) => r.id === armorReino(form.armorName))?.icon} {reinoLabel(armorReino(form.armorName))}</span>
                   <span className="truncate text-[11px] text-slate-400">{ARMOR_BY_NAME[form.armorName]?.myth}</span>
                 </div>
               </div>

@@ -1,23 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_ARMORS, ARMOR_BY_NAME } from '../src/lib/armors.js';
+import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
 import {
   allowedArmors, canControlChar, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras: 93 (jogador 14/20/12 c/ Sem armadura, NPC 18 Bronze/19 Prata/10 Ouro)', () => {
-  assert.equal(ALL_ARMORS.length, 93);
+test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
+  assert.equal(ALL_ARMORS.length, 96);
   const by = (t, npc) => ALL_ARMORS.filter((a) => a.tier === t && Boolean(a.specialOnly) === npc).length;
   assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [14, 20, 12]);
-  assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [18, 19, 10]);
+  assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [21, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.deepEqual(ARMOR_BY_NAME['Dragão'].specials, ['Dragão Voador', 'Cólera do Dragão']); // só 2 técnicas
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
   assert.equal(ARMOR_BY_NAME['Peixe Austral'].specials.length, 3);
   assert.equal(ARMOR_BY_NAME['Cassiopeia'].specials.length, 3);
   assert.equal(ARMOR_BY_NAME['Camaleão'].specials.length, 3);
+});
+
+test('armaduras separadas por reino (Santuário/Asgard/Fortaleza/Submundo)', () => {
+  assert.deepEqual(ARMOR_REINOS.map((r) => r.label), ['Santuário', 'Asgard', 'Fortaleza', 'Submundo']);
+  const conta = (reino) => ALL_ARMORS.filter((a) => a.reino === reino).length;
+  assert.deepEqual(['Santuario', 'Asgard', 'Fortaleza', 'Submundo'].map(conta), [52, 8, 8, 28]);
+  assert.equal(armorReino('Pégaso'), 'Santuario');
+  assert.equal(armorReino('Belerofonte'), 'Santuario'); // Cavaleiro Negro
+  assert.equal(armorReino('Soldado Raso'), 'Santuario');
+  assert.equal(armorReino('Benetnash Eta'), 'Asgard');
+  assert.equal(armorReino('Soldado Asgardiano'), 'Asgard');
+  assert.equal(armorReino('Soldado Marina'), 'Fortaleza');
+  assert.equal(armorReino('Espectro Raso'), 'Submundo');
+  assert.equal(armorReino('Sirene'), 'Fortaleza'); // Marina de Poseidon
+  assert.equal(armorReino('Esqueleto'), 'Submundo');
+  assert.equal(armorReino('Wyvern'), 'Submundo'); // Juiz de Hades
+  assert.ok(ALL_ARMORS.every((a) => a.reino));
 });
 
 test('pontos e patente do original', () => {
@@ -141,8 +158,13 @@ test('soldado raso: NPC fraco, repetível, criar NPC sem GM', () => {
   assert.equal(soldado.repeatable, true);
   assert.deepEqual(soldado.specials, ['Punho de Treino', 'Investida de Lança', 'Grito de Guerra']);
   // vários soldados ao mesmo tempo (sem unicidade)
-  const npc = allowedArmors({ pts: 7, isNew: true, isNpc: true, taken: new Set(['Soldado Raso', 'Belerofonte']) });
+  const npc = allowedArmors({ pts: 7, isNew: true, isNpc: true, taken: new Set(['Soldado Raso', 'Soldado Asgardiano', 'Soldado Marina', 'Espectro Raso', 'Belerofonte']) });
   assert.ok(npc.some((a) => a.name === 'Soldado Raso'));
+  for (const nome of ['Soldado Asgardiano', 'Soldado Marina', 'Espectro Raso']) {
+    assert.equal(ARMOR_BY_NAME[nome].repeatable, true);
+    assert.equal(ARMOR_BY_NAME[nome].minPts, 0);
+    assert.ok(npc.some((a) => a.name === nome));
+  }
   assert.ok(npc.some((a) => a.name === 'Wyvern')); // narrador acessa armaduras NPC
   assert.ok(!npc.some((a) => a.name === 'Belerofonte')); // única continua sumindo
   // jogador não vê armadura NPC nem soldado
