@@ -26,12 +26,12 @@ export const SCENE_IDS = SCENES.map((s) => s.id);
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
-export const FACE_IDS = Array.from({ length: 79 }, (_, i) => `c${i + 1}`);
+export const FACE_IDS = Array.from({ length: 81 }, (_, i) => `c${i + 1}`);
 export const NPC_FACES = Array.from({ length: 54 }, (_, i) => `c${26 + i}`);
 export const NPC_MALE_FACES = ['c26','c28','c29','c31','c33','c34','c36','c37','c42','c43','c44','c45','c46','c51','c52','c53','c54','c55','c56','c57','c58','c59','c61','c63','c65','c66','c67','c69','c70','c72','c74','c75','c76','c77','c78','c79'];
 export const NPC_FEMALE_FACES = ['c27','c30','c32','c35','c38','c39','c40','c41','c47','c48','c49','c50','c60','c62','c64','c68','c71','c73'];
-export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21'];
-export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25'];
+export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21','c81'];
+export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25','c80'];
 export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
 export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
 export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];
