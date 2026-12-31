@@ -1120,7 +1120,7 @@ export const ALL_ARMORS = ARMOR_GROUPS.flatMap((g)=>g.items.map((item)=>({...ite
 export const ARMOR_BY_NAME = Object.fromEntries(ALL_ARMORS.map((a)=>[a.name,a]));
 export const AVATAR_FACES = ["🧑","🧑🏻","🧑🏼","🧑🏽","🧑🏿","🧔🏻","🧔🏻‍♂️","🧔🏼","🧔🏼‍♀️","🧔🏾‍♀️","👩","👩🏻","👩🏼","👩🏾","👩🏿","👴🏻","👴🏼","👴🏾","👨🏻","💀"];
 export const RANDOM_NAMES = ["Seiya","Shiryu","Hyoga","Shun","Ikki","Mu","Aldebaran","Saga","Máscara da Morte","Aiolia","Shaka","Dohko","Milo","Aiolos","Shura","Camus","Afrodite","Marin","Shaina","Orfeu"];
-export const SCENES = [{"id":"santuario","label":"Santuário"},{"id":"vulcao","label":"Vulcão"},{"id":"asgard","label":"Asgard"},{"id":"poseidon","label":"Poseidon"},{"id":"hades","label":"Hades"},{"id":"doze-casas","label":"Doze Casas"},{"id":"rodorio","label":"Vilarejo de Rodório"}];
+export const SCENES = [{"id":"santuario","label":"Santuário"},{"id":"vulcao","label":"Ilha Kanon"},{"id":"asgard","label":"Asgard"},{"id":"poseidon","label":"Poseidon"},{"id":"hades","label":"Submundo"},{"id":"doze-casas","label":"Doze Casas"},{"id":"rodorio","label":"Vilarejo de Rodório"},{"id":"rozan","label":"Rozan"},{"id":"jamiel","label":"Jamiel"}];
 export const ACTION_PHRASES = {
   "attack": [
     "A energia estelar envolve o punho no instante do avanço.",

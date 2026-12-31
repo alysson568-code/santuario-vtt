@@ -272,6 +272,10 @@ test('cartão [IMG:id]: código em qualquer posição, legenda limpa, id toleran
   assert.equal(resolveArmorByImgId('LeaoMenor')?.name, 'Leão Menor'); // nome mais longo vence
   assert.equal(resolveSceneByImgId('rodorio')?.label, 'Vilarejo de Rodório');
   assert.equal(resolveSceneByImgId('Vilarejo de Rodorio')?.id, 'rodorio');
+  assert.equal(resolveSceneByImgId('vulcao')?.label, 'Ilha Kanon');
+  assert.equal(resolveSceneByImgId('hades')?.label, 'Submundo');
+  assert.equal(resolveSceneByImgId('Rozan')?.id, 'rozan');
+  assert.equal(resolveSceneByImgId('jamiel')?.label, 'Jamiel');
   // id inexistente/vazio: sem arte, mas ainda é cartão (fallback), sem literal
   const desconhecido = parseImgCard('[IMG:ZumbiAncestral] Ele desperta!');
   assert.equal(resolveArmorByImgId(desconhecido.id), null);

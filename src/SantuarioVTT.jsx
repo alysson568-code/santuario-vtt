@@ -202,6 +202,8 @@ const PALETTES = {
   asgard: { skyTop: '#082f49', skyMid: '#0369a1', skyBot: '#38bdf8', hill1: '#0f172a', hill2: '#1e293b', pillar: '#e2e8f0', pillarDark: '#64748b', trim: '#7dd3fc', roof: '#f1f5f9', accent: '#e0f2fe' },
   poseidon: { skyTop: '#042f2e', skyMid: '#0f766e', skyBot: '#0284c7', hill1: '#083344', hill2: '#164e63', pillar: '#99f6e4', pillarDark: '#0f766e', trim: '#facc15', roof: '#5eead4', accent: '#fef08a' },
   'doze-casas': { skyTop: '#1e1b4b', skyMid: '#92400e', skyBot: '#b45309', hill1: '#451a03', hill2: '#78350f', pillar: '#fde68a', pillarDark: '#92400e', trim: '#facc15', roof: '#fef3c7', accent: '#fde68a' },
+  rozan: { skyTop: '#1c3a5e', skyMid: '#b45309', skyBot: '#f59e0b', hill1: '#14532d', hill2: '#166534', pillar: '#d6d3d1', pillarDark: '#57534e', trim: '#fbbf24', roof: '#44403c', accent: '#fde68a' },
+  jamiel: { skyTop: '#172554', skyMid: '#1e40af', skyBot: '#7dd3fc', hill1: '#1e293b', hill2: '#334155', pillar: '#e2e8f0', pillarDark: '#64748b', trim: '#f59e0b', roof: '#475569', accent: '#fef3c7' },
   hades: { skyTop: '#09090b', skyMid: '#2e1065', skyBot: '#581c87', hill1: '#18181b', hill2: '#3b0764', pillar: '#6b7280', pillarDark: '#1f2937', trim: '#c084fc', roof: '#52525b', accent: '#e9d5ff' },
 };
 function SceneBackdrop({ sceneId }) {
