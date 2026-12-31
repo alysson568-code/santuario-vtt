@@ -7,14 +7,17 @@ import {
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
 
-test('armaduras: 90 (jogador 11/20/12 c/ Sem armadura, NPC 18 Bronze/19 Prata/10 Ouro)', () => {
-  assert.equal(ALL_ARMORS.length, 90);
+test('armaduras: 93 (jogador 14/20/12 c/ Sem armadura, NPC 18 Bronze/19 Prata/10 Ouro)', () => {
+  assert.equal(ALL_ARMORS.length, 93);
   const by = (t, npc) => ALL_ARMORS.filter((a) => a.tier === t && Boolean(a.specialOnly) === npc).length;
-  assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [11, 20, 12]);
+  assert.deepEqual([by('Bronze', false), by('Prata', false), by('Ouro', false)], [14, 20, 12]);
   assert.deepEqual([by('Bronze', true), by('Prata', true), by('Ouro', true)], [18, 19, 10]);
   assert.deepEqual(ARMOR_BY_NAME['Pégaso'].specials, ['Meteoro de Pégaso', 'Turbilhão de Pégaso', 'Cometa de Pégaso']);
   assert.deepEqual(ARMOR_BY_NAME['Dragão'].specials, ['Dragão Voador', 'Cólera do Dragão']); // só 2 técnicas
   assert.equal(ARMOR_BY_NAME['Sagitário'].minPts, 30);
+  assert.equal(ARMOR_BY_NAME['Peixe Austral'].specials.length, 3);
+  assert.equal(ARMOR_BY_NAME['Cassiopeia'].specials.length, 3);
+  assert.equal(ARMOR_BY_NAME['Camaleão'].specials.length, 3);
 });
 
 test('pontos e patente do original', () => {

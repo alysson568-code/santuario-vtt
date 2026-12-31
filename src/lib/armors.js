@@ -136,6 +136,42 @@ export const ARMOR_GROUPS = [
           "Garras de Fogo",
           "Rugido Flamejante"
         ]
+      },
+      {
+        "name": "Peixe Austral",
+        "icon": "🐟",
+        "color": "#ef4444",
+        "minPts": 10,
+        "myth": "Peixe das águas do sul que bebe do rio de estrelas.",
+        "specials": [
+          "Correntes do Peixe Austral",
+          "Mergulho Escarlate",
+          "Fúria das Marés do Sul"
+        ]
+      },
+      {
+        "name": "Cassiopeia",
+        "icon": "👑",
+        "color": "#818cf8",
+        "minPts": 10,
+        "myth": "Rainha vaidosa eternizada entre as estrelas do norte.",
+        "specials": [
+          "Correntes de Cassiopeia",
+          "Brilho da Rainha",
+          "Constelação Eterna"
+        ]
+      },
+      {
+        "name": "Camaleão",
+        "icon": "🦎",
+        "color": "#22c55e",
+        "minPts": 10,
+        "myth": "Caçador paciente que some entre as folhas e ataca num piscar.",
+        "specials": [
+          "Chicote do Camaleão",
+          "Camuflagem Mortal",
+          "Língua Relâmpago"
+        ]
       }
     ]
   },
