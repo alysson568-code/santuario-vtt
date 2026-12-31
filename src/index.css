@@ -572,6 +572,99 @@ button:disabled {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
 }
 
+/* Zoom das tags do chip (clique no chip do topo): rosto + armadura
+   grandes lado a lado nas tags ouro, por 1,5s; toque fecha. Sem
+   armadura fica só a tag do rosto, centralizada. Mesmo palco calmo
+   dourado do zoom da armadura; z-index igual (55), abaixo da
+   despedaçada (60). */
+.chip-templo { cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+.chip-zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  /* Margem lateral garantida: a borda direita da tag da armadura
+     nunca encosta/corta na lateral da tela. */
+  padding: 20px;
+  text-align: center;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.22), transparent 55%),
+    radial-gradient(1.4px 1.4px at 18% 22%, rgba(255,255,255,0.9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 82% 16%, rgba(186,230,253,0.85), transparent 60%),
+    radial-gradient(1.4px 1.4px at 70% 82%, rgba(255,255,255,0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 26% 78%, rgba(252,211,77,0.85), transparent 60%),
+    linear-gradient(180deg, rgba(2, 6, 23, 0.94), rgba(10, 8, 24, 0.96));
+  animation: shattered-in 0.22s ease-out;
+}
+.chip-zoom-stage {
+  /* Rosto e armadura em caixas EXATAMENTE iguais: mesma largura
+     (0,625 da altura) e mesma altura, como nos chips do topo.
+     Conta total: 2 caixas + 20px das molduras + 12px do vão +
+     40px das margens laterais da tela = 1,25h + 72px. Assim a
+     borda direita nunca encosta nem corta na lateral. */
+  --chip-zoom-h: min(58dvh, calc((100vw - 72px) / 1.25), 500px);
+  --chip-zoom-w: calc(var(--chip-zoom-h) * 0.625);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  /* Sem overshoot: a animação não passa de 100% e não empurra a
+     tag para fora da tela durante a entrada. */
+  animation: chip-zoom-in 0.28s ease-out;
+}
+.chip-zoom-stage-single {
+  --chip-zoom-h: min(58dvh, calc((100vw - 50px) / 0.625), 500px);
+}
+@keyframes chip-zoom-in {
+  from { transform: scale(0.92); opacity: 0.4; }
+  to { transform: scale(1); opacity: 1; }
+}
+.chip-zoom-tag {
+  /* Moldura idêntica nas duas tags (border-box inclui o padding). */
+  flex: 0 0 auto;
+  width: calc(var(--chip-zoom-w) + 10px);
+  height: calc(var(--chip-zoom-h) + 10px);
+  padding: 5px;
+  border-radius: 18px;
+  line-height: 0;
+}
+.chip-zoom-img {
+  display: block;
+  /* Caixa idêntica; contain preserva a arte inteira (rosto 160x256
+     preenche, totem 176x330 ganha respiro lateral de cosmo). */
+  width: var(--chip-zoom-w);
+  height: var(--chip-zoom-h);
+  max-width: none;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 13px;
+  background:
+    radial-gradient(1.6px 1.6px at 22% 30%, rgba(255,255,255,0.85), transparent 60%),
+    radial-gradient(1.6px 1.6px at 74% 18%, rgba(255,255,255,0.7), transparent 60%),
+    radial-gradient(2px 2px at 58% 72%, rgba(186,230,253,0.8), transparent 60%),
+    linear-gradient(180deg, #0a1434, #050a20);
+}
+.chip-zoom-emoji {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--chip-zoom-h);
+  width: var(--chip-zoom-w);
+  max-width: none;
+  font-size: 150px;
+  line-height: 1;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #0a1434, #050a20);
+}
+.chip-zoom .armor-zoom-sub { white-space: normal; max-width: 92vw; }
+
 /* Espiada no cenário (toque no fundo livre do chat ou no nome do
    cenário): imagem do fundo em tela cheia, sem escrita e sem véu,
    por 1,5s; toque fecha. z-index abaixo dos modais (50), do zoom da

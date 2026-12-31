@@ -107,7 +107,7 @@ function faceSrc(avatar, status) {
     : FACE_STATUS_IMAGES[status]?.[avatar];
   return variant || FACE_IMAGES[avatar] || null;
 }
-function SceneChip({ char, active, onClick, locked = false }) {
+function SceneChip({ char, active, onClick }) {
   const st = charStatus(char.hp, char.hpMax);
   const armor = ARMOR_BY_NAME[char.armorName];
   const noArmor = !armor || armor.noArmor || char.armorName === NO_ARMOR;
@@ -118,8 +118,8 @@ function SceneChip({ char, active, onClick, locked = false }) {
     ? <img src={fSrc} alt="" draggable="false" style={{ filter: st.id === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined }} />
     : <span className="chip-foto-emoji" aria-hidden="true">{char.avatar}</span>;
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} style={locked ? { cursor: 'default' } : undefined}
-      title={`${char.name}${char.isNpc ? ' (NPC)' : ''}${char.hidden ? ' — oculto 🙈' : ''} · PV ${char.hp}/${char.hpMax}${noArmor ? '' : ` · Armadura de ${armor.name}${broken ? ' (quebrada)' : ''}`}`}
+    <button type="button" onClick={onClick} aria-pressed={active}
+      title={`${char.name}${char.isNpc ? ' (NPC)' : ''}${char.hidden ? ' — oculto 🙈' : ''} · PV ${char.hp}/${char.hpMax}${noArmor ? '' : ` · Armadura de ${armor.name}${broken ? ' (quebrada)' : ''}`} — toque para ampliar as tags`}
       className={`chip-templo${active ? ' chip-templo-ativo' : ''}${char.hidden ? ' chip-templo-oculto' : ''}`}>
       <svg className="chip-frontao" viewBox="0 0 78 14" preserveAspectRatio="none" aria-hidden="true">
         <polyline points="1,13 39,1.5 77,13" fill="none" strokeWidth="1.6" />
@@ -208,6 +208,46 @@ function ArmorZoomOverlay({ char, onClose }) {
       </div>
       <div className="armor-shattered-name">Armadura de {char.armorName}</div>
       <div className="armor-zoom-sub">{char.name} · PA {char.armorHp}/{char.armorMax}{broken ? ' — quebrada, só Esquiva' : ''}</div>
+      <div className="armor-shattered-hint">toque para fechar</div>
+    </div>
+  );
+}
+// Zoom das tags do chip: clicar num chip do topo amplia rosto +
+// armadura lado a lado por 1,5s só para olhar as artes de perto
+// (toque fecha antes). Sem armadura = só o rosto, centralizado.
+// Quebrada (PA 0) mostra a arte quebrada; rosto segue o status de PV
+// (morto em cinza). Não abre painel de ninguém: quem chama decide a
+// seleção (dono/GM seleciona como antes; jogador em NPC/outro só olha).
+function ChipZoomOverlay({ char, onClose }) {
+  const st = charStatus(char.hp, char.hpMax);
+  const armor = ARMOR_BY_NAME[char.armorName];
+  const noArmor = !armor || armor.noArmor || char.armorName === NO_ARMOR;
+  const broken = !noArmor && char.armorHp <= 0;
+  const fSrc = faceSrc(char.avatar, st.id);
+  const aSrc = noArmor ? null : ((broken && ARMOR_BROKEN_IMAGES[armor.name]) || ARMOR_IMAGES[armor.name] || null);
+  return (
+    <div role="dialog" aria-label={`Tags de ${char.name} ampliadas`}
+      onClick={onClose} className="chip-zoom">
+      <div className={`chip-zoom-stage${noArmor ? ' chip-zoom-stage-single' : ''}`} aria-hidden="true">
+        <span className="tag-ouro chip-zoom-tag">
+          {fSrc
+            ? <img src={fSrc} alt="" draggable="false" className="chip-zoom-img"
+              style={{ filter: st.id === 'morto' ? 'grayscale(1) brightness(0.55)' : undefined }} />
+            : <span className="chip-zoom-emoji">{char.avatar}</span>}
+        </span>
+        {!noArmor && (
+          <span className="tag-ouro chip-zoom-tag" style={{ boxShadow: `0 0 26px ${armor.color}88, 0 0 10px rgba(245,158,11,0.55)` }}>
+            {aSrc
+              ? <img src={aSrc} alt="" draggable="false" className="chip-zoom-img" />
+              : <span className="chip-zoom-emoji">{armor.icon}</span>}
+          </span>
+        )}
+      </div>
+      <div className="armor-shattered-name">{char.name}{char.hidden ? ' 🙈' : ''}</div>
+      <div className="armor-zoom-sub">
+        {st.icon} PV {char.hp}/{char.hpMax} · {st.label}
+        {noArmor ? ' · Sem armadura' : ` · Armadura de ${armor.name} · PA ${char.armorHp}/${char.armorMax}${broken ? ' — quebrada, só Esquiva' : ''}`}
+      </div>
       <div className="armor-shattered-hint">toque para fechar</div>
     </div>
   );
@@ -360,6 +400,7 @@ export default function SantuarioVTT() {
   const [showTests, setShowTests] = useState(false);
   const [shatteredQueue, setShatteredQueue] = useState([]); // figuras de armadura despedaçada
   const [armorZoom, setArmorZoom] = useState(null); // {key, char} zoom da tag da armadura
+  const [chipZoom, setChipZoom] = useState(null); // {key, char} zoom das tags do chip do topo
   const [scenePeek, setScenePeek] = useState(null); // {key, sceneId} espiada no cenário
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
@@ -413,6 +454,16 @@ export default function SantuarioVTT() {
   const openArmorZoom = (char) => {
     if (!char || char.armorName === NO_ARMOR || ARMOR_BY_NAME[char.armorName]?.noArmor) return;
     setArmorZoom({ key: `${char.id}:${Date.now()}`, char });
+  };
+  // Zoom das tags do chip fica 1,5s e volta sozinho (toque fecha antes).
+  useEffect(() => {
+    if (!chipZoom) return undefined;
+    const t = setTimeout(() => setChipZoom(null), 1500);
+    return () => clearTimeout(t);
+  }, [chipZoom?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openChipZoom = (char) => {
+    if (!char) return;
+    setChipZoom({ key: `${char.id}:${Date.now()}`, char });
   };
   // Espiada no cenário fica 1,5s e volta sozinha (toque fecha antes).
   useEffect(() => {
@@ -561,7 +612,16 @@ export default function SantuarioVTT() {
     || visibleChars.find((c) => isOwnChar(c, { uid: authUid, playerId }))
     || (gm ? visibleChars[0] : null) || null;
   const canControl = (c) => canControlChar(c, { gm, uid: authUid, playerId });
+  // Clique no chip do topo: amplia as tags (rosto + armadura) por 1,5s
+  // pra todo mundo olhar a arte de perto. Seleção/painel segue a trava:
+  // dono e GM selecionam como antes (o zoom some e o painel já está no
+  // personagem); jogador clicando em NPC ou em outro jogador SÓ vê o
+  // zoom — não abre painel, não muda o ativo, não controla nada.
   const selectChar = (c) => { if (canOpenPanel(c)) setActiveId(c.id); };
+  const onChipClick = (c) => {
+    selectChar(c);
+    openChipZoom(c);
+  };
   const canManage = (c) => canManageChar(c, { gm, uid: authUid, playerId });
   const hpText = (c) => {
     const st = charStatus(c.hp, c.hpMax);
@@ -996,11 +1056,15 @@ export default function SantuarioVTT() {
         <ArmorShatteredOverlay key={shattered.key} char={shattered.char}
           onClose={() => setShatteredQueue((q) => q.slice(1))} />
       )}
-      {armorZoom && !shattered && (
+      {chipZoom && !shattered && (
+        <ChipZoomOverlay key={chipZoom.key} char={chipZoom.char}
+          onClose={() => setChipZoom(null)} />
+      )}
+      {armorZoom && !shattered && !chipZoom && (
         <ArmorZoomOverlay key={armorZoom.key} char={armorZoom.char}
           onClose={() => setArmorZoom(null)} />
       )}
-      {scenePeek && !shattered && !armorZoom && (
+      {scenePeek && !shattered && !armorZoom && !chipZoom && (
         <ScenePeekOverlay key={scenePeek.key} sceneId={scenePeek.sceneId}
           onClose={() => setScenePeek(null)} />
       )}
@@ -1059,7 +1123,7 @@ export default function SantuarioVTT() {
 
         <div className="flex shrink-0 items-start gap-1 overflow-x-auto border-b border-slate-800/60 bg-[#050c24]/70 px-1.5 py-1.5">
           {visibleChars.map((c) => (
-            <SceneChip key={c.id} char={c} active={c.id === active?.id} locked={!canOpenPanel(c)} onClick={() => selectChar(c)} />
+            <SceneChip key={c.id} char={c} active={c.id === active?.id} onClick={() => onChipClick(c)} />
           ))}
           {!visibleChars.length && <span className="text-xs text-slate-300">Nenhuma ficha ainda — toque em <strong>+ Novo</strong> para criar seu Cavaleiro.</span>}
         </div>
