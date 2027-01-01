@@ -26,6 +26,7 @@ import {
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
+import { ARENA_IMAGE } from './lib/arenaImage.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
 import { SYSTEM_FACE_IMAGE } from './lib/systemFaceImage.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
@@ -1439,7 +1440,10 @@ export default function SantuarioVTT() {
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden">
-      <SceneBackdrop sceneId={sceneId} />
+      {view === 'arena' ? (
+        <div aria-hidden="true" className="fixed inset-0 pointer-events-none"
+          style={{ background: `linear-gradient(rgba(5,10,32,0.30), rgba(5,10,32,0.62)), url("${ARENA_IMAGE}") center / cover no-repeat, #050b1f` }} />
+      ) : <SceneBackdrop sceneId={sceneId} />}
       {shattered && (
         <ArmorShatteredOverlay key={shattered.key} char={shattered.char}
           onClose={() => setShatteredQueue((q) => q.slice(1))} />
