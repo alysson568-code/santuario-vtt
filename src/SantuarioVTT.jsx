@@ -1028,7 +1028,7 @@ export default function SantuarioVTT() {
             <div className="flex items-center gap-2">
               <div className="relative h-16 w-16 shrink-0">
                 <img src={DICE_IMAGE} alt="" className="h-16 w-16 rounded-xl object-cover"
-                  style={m.kind === 'crit' ? { filter: 'hue-rotate(-55deg) saturate(1.6)' } : undefined} />
+                  style={m.kind === 'crit' ? { filter: 'hue-rotate(110deg) saturate(1.8)' } : undefined} />
                 <span className="font-grega absolute text-[28px] font-black leading-none text-white"
                   style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)', textShadow: '0 0 8px rgba(69,26,3,0.95), 0 1px 3px rgba(69,26,3,0.95)' }}>{points}</span>
               </div>
