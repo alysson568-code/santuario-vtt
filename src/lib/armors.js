@@ -1219,7 +1219,7 @@ export const RANDOM_NAMES = ["Seiya","Shiryu","Hyoga","Shun","Ikki","Mu","Aldeba
 export const SCENES = [{"id":"santuario","label":"Santuário"},{"id":"vulcao","label":"Ilha Kanon"},{"id":"asgard","label":"Asgard"},{"id":"poseidon","label":"Poseidon"},{"id":"hades","label":"Submundo"},{"id":"doze-casas","label":"Doze Casas"},{"id":"rodorio","label":"Vilarejo de Rodório"},{"id":"rozan","label":"Rozan"},{"id":"jamiel","label":"Jamiel"}];
 export const ACTION_PHRASES = {
   "attack": [
-    "A energia estelar envolve o punho no instante do avanço.",
+    "O punho avança seco, só na força do corpo.",
     "Um avanço seco e preciso busca romper a guarda rival.",
     "O golpe corta o vento com a fúria de quem não recua."
   ],

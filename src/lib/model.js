@@ -172,7 +172,7 @@ export function rollAction(char, type, die) {
 // Dificuldade é da narrativa: o cartão mostra o total e o narrador compara.
 // Sem custo de Cosmo/PA. 1 = erro crítico (sem malefício); 6 é só total alto.
 export const TESTS = [
-  { id: 'sentir', icon: '👁️', name: 'Sentir', key: 'C', desc: 'Sentir o cosmo' },
+  { id: 'sentir', icon: '👁️', name: 'Sentir', cardName: 'Sentir o cosmo', key: 'C', desc: 'Sentir o cosmo' },
   { id: 'ocultar', icon: '🌑', name: 'Ocultar', key: 'H', desc: 'esconder o cosmo' },
   { id: 'mental', icon: '🌀', name: 'Mental', key: 'C', desc: 'resistir à mente' },
   { id: 'suportar', icon: '💪', name: 'Suportar', key: 'V', desc: 'Veneno / Temperatura / pressão' },

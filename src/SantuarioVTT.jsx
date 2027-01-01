@@ -29,6 +29,7 @@ import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { ARMOR_BROKEN_IMAGES } from './lib/armorBrokenImages.js';
 import { DICE_IMAGE } from './lib/diceImage.js';
+import { DEFESA_IMAGE, ESPECIAL_IMAGE, ESQUIVA_IMAGE, GOLPE_IMAGE, MENTAL_IMAGE, OCULTAR_IMAGE, SENTIR_IMAGE, SUPORTAR_IMAGE } from './lib/testImages.js';
 import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
 
 const nowT = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -770,7 +771,7 @@ export default function SantuarioVTT() {
     setShowTests(false);
     const die = d6();
     const result = rollTest(active, testId, die);
-    const label = `${result.test.icon} ${result.test.name}`;
+    const label = `${result.test.icon} ${result.test.cardName ?? result.test.name}`;
     if (die === 1) {
       charMsg(active, { kind: 'crit', text: `${label}\n❌ ERRO CRÍTICO ❌\n${result.total} PONTOS` });
       sfx.crit();
@@ -1003,10 +1004,27 @@ export default function SantuarioVTT() {
     }
     if (['roll', 'spell', 'crit'].includes(m.kind)) {
       const points = m.text.match(/(\d+)\s*PONTOS/)?.[1] ?? '?';
+      const rollText = m.text.replace(/^([^\n]*\bSentir)(?=\n|$)/, '$1 o cosmo');
+      const isSentir = /^[^\n]*\bSentir\b/.test(rollText);
+      const isOcultar = /^🌑?\s*Ocultar\b/.test(rollText);
+      const isMental = /^🌀?\s*Mental\b/.test(rollText);
+      const isSuportar = /^💪?\s*Suportar\b/.test(rollText);
+      const isGolpe = /^⚔️?\s*Golpe\s*:/.test(rollText);
+      const isEsquiva = /^💨?\s*Esquiva\s*:/.test(rollText);
+      const isDefesa = /^(?:🛡️?\s*)?Defesa\s*:/.test(rollText);
+      // Especial/técnica: cartão spell ou erro crítico iniciado por ✦ (também vale p/ cartões antigos).
+      const isEspecial = m.kind === 'spell' || /^✦\s+/.test(rollText);
+      const cardArt = isSentir ? SENTIR_IMAGE : isOcultar ? OCULTAR_IMAGE : isMental ? MENTAL_IMAGE : isSuportar ? SUPORTAR_IMAGE : isGolpe ? GOLPE_IMAGE : isEspecial ? ESPECIAL_IMAGE : isEsquiva ? ESQUIVA_IMAGE : isDefesa ? DEFESA_IMAGE : null;
       return (
         <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
           <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
-          <div className="roll-card max-w-[82%] p-3" style={bubbleStyle(m.color)}>
+          <div className={`roll-card max-w-[82%] p-3 ${isSentir ? 'roll-card-sentir' : ''} ${isOcultar ? 'roll-card-ocultar' : ''} ${isMental ? 'roll-card-mental' : ''} ${isSuportar ? 'roll-card-suportar' : ''} ${isGolpe ? 'roll-card-golpe' : ''} ${isEspecial ? 'roll-card-especial' : ''} ${isEsquiva ? 'roll-card-esquiva' : ''} ${isDefesa ? 'roll-card-defesa' : ''}`}
+            style={cardArt ? {
+              ...bubbleStyle(m.color),
+              backgroundImage: `linear-gradient(90deg, rgba(5,12,36,0.90) 0%, rgba(5,12,36,0.68) 55%, rgba(5,12,36,${isOcultar || isMental || isSuportar || isGolpe || isEspecial || isEsquiva || isDefesa ? '0.16' : '0.28'}) 100%), url(${cardArt})`,
+              backgroundSize: isSentir ? '112% auto' : 'cover',
+              backgroundPosition: isSentir ? '0% 10%' : isOcultar ? 'center 20%' : isSuportar ? 'center 25%' : isGolpe ? 'center 14%' : isEspecial ? 'center 38%' : 'center',
+            } : bubbleStyle(m.color)}>
             <div className="flex items-center gap-2">
               <div className="relative h-16 w-16 shrink-0">
                 <img src={DICE_IMAGE} alt="" className="h-16 w-16 rounded-xl object-cover"
@@ -1016,7 +1034,7 @@ export default function SantuarioVTT() {
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-amber-200">{m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}</div>
-                <div className="whitespace-pre-line text-sm text-slate-50">{m.text.replace(/\n?\d+\s*PONTOS/, '')}</div>
+                <div className="whitespace-pre-line text-sm text-slate-50">{rollText.replace(/\n?\d+\s*PONTOS/, '')}</div>
               </div>
             </div>
             {m.kind === 'crit' && <div className="crit-banner">❌ ERRO CRÍTICO ❌</div>}

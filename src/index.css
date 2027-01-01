@@ -176,6 +176,16 @@ button:disabled {
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 6px 18px rgba(0, 0, 0, 0.5);
 }
+.roll-card-sentir,
+.roll-card-ocultar,
+.roll-card-mental,
+.roll-card-suportar,
+.roll-card-golpe,
+.roll-card-especial,
+.roll-card-esquiva,
+.roll-card-defesa {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 10px rgba(2, 6, 23, 0.8);
+}
 .gold-die {
   clip-path: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
   background:

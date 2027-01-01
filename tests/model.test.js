@@ -241,6 +241,7 @@ test('testes CDZ: nomes curtos, 1d6+atributo, sem custo', () => {
   assert.equal(rollTest(c, 'suportar', 1).total, 3); // 1+V2 (erro crítico no cartão)
   assert.equal(rollTest(c, 'mental', 5).total, 6); // 5+C1
   assert.equal(TESTS[0].desc, 'Sentir o cosmo');
+  assert.equal(TESTS[0].cardName, 'Sentir o cosmo'); // frase completa no cartão; botão segue curto
   assert.equal(c.cosmo, 4); // sem custo de Cosmo/PA
   assert.equal(c.armorHp, 3);
   assert.throws(() => rollTest(c, 'furtividade', 4), RangeError);
