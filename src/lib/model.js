@@ -33,6 +33,11 @@ export const NPC_FEMALE_FACES = ['c27','c30','c32','c35','c38','c39','c40','c41'
 export const MALE_FACES = ['c1','c2','c3','c4','c5','c8','c9','c10','c13','c14','c15','c17','c18','c20','c21','c81','c98','c99','c100','c101','c102'];
 export const FEMALE_FACES = ['c6','c7','c11','c12','c16','c19','c22','c23','c24','c25','c80','c94','c95','c96','c97'];
 export const SYSTEM_AVATARS = ['📜', '✦', '⚠️', '🎲', '😵', '💀'];
+// Rosto exclusivo do Guia do Sistema: aparece nas boas-vindas e nas
+// dúvidas do sistema. Fica fora de FACE_IDS, das listas de
+// jogador/NPC e de ALLOWED_AVATARS — ninguém consegue selecioná-lo
+// numa ficha ou mensagem.
+export const SYSTEM_FACE_ID = 'sistema';
 export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
 export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];
 export const ALLOWED_MSG_COLORS = [...new Set([...COLORS, ...ALL_ARMORS.map((a) => a.color), '#f5d487'])];
@@ -402,6 +407,62 @@ export function canControlChar(char, opts = {}) {
 export function canManageChar(char, { gm = false, uid: authUid, playerId } = {}) {
   if (!char) return false;
   return Boolean(gm || isOwnChar(char, { uid: authUid, playerId }));
+}
+// Boas-vindas ao acessar a sala: cartão local, só para quem entrou
+// (não posta no chat, não faz spam para a mesa). Só depois que as
+// fichas carregaram — antes disso não dá para saber se a pessoa já
+// tem ficha — e no máximo 1 vez a cada 30 min por sala/aparelho:
+// recarregar a página não repete a mensagem.
+export const WELCOME_COOLDOWN_MS = 30 * 60 * 1000;
+export function shouldShowWelcome({ loaded = false, lastShownAt = 0, now = Date.now() } = {}) {
+  if (!loaded) return false;
+  const last = Number(lastShownAt) || 0;
+  if (!last) return true;
+  return now - last >= WELCOME_COOLDOWN_MS;
+}
+// Dúvidas do sistema: guia rápido local, apresentado pelo rosto
+// exclusivo do sistema. Só explica — não posta nada no chat.
+export const SYSTEM_HELP = [
+  {
+    title: '✦ Criar a ficha',
+    body: 'Ficha nova de jogador tem 10 pontos para F/H/V/C/A/R. PV = V×5 e PA = R×3. Escolha rosto e armadura livres; o 🎲 Nomes sorteia um nome dos animes.',
+  },
+  {
+    title: '⚔️ Golpe e ✦ Especial',
+    body: 'Golpe é físico: 1d6 + F. Especial é técnica de Cosmo: gasta Cosmo e bate mais forte que o golpe normal.',
+  },
+  {
+    title: '🛡️ Defesa e 💨 Esquiva',
+    body: 'Defesa usa a armadura: bloqueia o dano, o que passar vai para o PV e a armadura sempre perde 1 PA. Esquiva é tudo ou nada. Com PA 0 ou sem armadura, só Esquiva.',
+  },
+  {
+    title: '🎲 Testes',
+    body: 'Sentir o cosmo, Ocultar, Mental e Suportar. A dificuldade é da narrativa: o narrador compara o total. Tirar 1 é erro crítico.',
+  },
+  {
+    title: '👁️ Olhar de perto',
+    body: 'Toque num chip do topo para ampliar rosto e armadura, na tag da armadura para vê-la grande e no fundo do chat para espiar o cenário.',
+  },
+];
+export const GUIDE_INTRO = 'Sou a sua guia neste Santuário. Se tiver dúvidas do sistema, toque em ❓ que eu explico.';
+export function welcomeState(chars, { uid: authUid, playerId, installed = false } = {}) {
+  const own = (Array.isArray(chars) ? chars : []).find((c) => isOwnChar(c, { uid: authUid, playerId })) || null;
+  const installTip = installed ? null
+    : '📱 Dica: instale o app no celular pelo Chrome ⋮ → “Instalar aplicativo”.';
+  if (own) {
+    return {
+      hasSheet: true, char: own, installTip, guideAvatar: SYSTEM_FACE_ID, guideIntro: GUIDE_INTRO,
+      title: `✦ Bem-vindo de volta, ${own.name}!`,
+      body: own.armorName === NO_ARMOR
+        ? `Sua ficha está pronta nesta sala — PV ${own.hp}/${own.hpMax}, sem armadura, só com o próprio cosmo.`
+        : `Sua ficha está pronta nesta sala — Armadura de ${own.armorName} • PV ${own.hp}/${own.hpMax}.`,
+    };
+  }
+  return {
+    hasSheet: false, char: null, installTip, guideAvatar: SYSTEM_FACE_ID, guideIntro: GUIDE_INTRO,
+    title: '✦ Bem-vindo ao Santuário!',
+    body: 'Você ainda não tem ficha nesta sala. Toque em “Criar minha ficha”, escolha rosto e armadura e aguarde a narração.',
+  };
 }
 // Armadura despedaçada: transição de PA >0 para 0 da MESMA armadura,
 // detectada ao sincronizar (qualquer sessão). Primeira carga/reload com

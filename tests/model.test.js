@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
 import {
-  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene,
+  ALLOWED_AVATARS, FACE_IDS, FEMALE_FACES, MALE_FACES, NPC_FACES, NPC_FEMALE_FACES, NPC_MALE_FACES,
+  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -340,4 +341,66 @@ test('nome aleatório: gênero, sem repetir atual/usados, toque sorteia outro', 
   assert.equal(randomName('cavaleiro', { taken }, zero), RANDOM_MALE_NAMES.at(-1));
   // todos os nomes cabem no limite da ficha
   assert.ok([...RANDOM_MALE_NAMES, ...RANDOM_FEMALE_NAMES].every((n) => n.length <= 40));
+});
+
+
+test('boas-vindas ao acessar: ficha conferida, criar/instalar, sem spam', () => {
+  const now = 1_800_000_000_000;
+  // antes das fichas carregarem nunca mostra (não sabe se já tem ficha)
+  assert.equal(shouldShowWelcome({ loaded: false, lastShownAt: 0, now }), false);
+  // primeira vez nesta sala/aparelho: mostra
+  assert.equal(shouldShowWelcome({ loaded: true, lastShownAt: 0, now }), true);
+  // recarregar logo depois: não repete (anti-spam)
+  assert.equal(shouldShowWelcome({ loaded: true, lastShownAt: now - 60_000, now }), false);
+  assert.equal(shouldShowWelcome({ loaded: true, lastShownAt: now - WELCOME_COOLDOWN_MS + 1, now }), false);
+  // passados 30 min: recebe de novo ao voltar
+  assert.equal(shouldShowWelcome({ loaded: true, lastShownAt: now - WELCOME_COOLDOWN_MS, now }), true);
+
+  const shiryu = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', ownerUid: 'uid-1', ownerId: 'p1', hp: 8, hpMax: 10 });
+  const npc = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42' });
+  // com ficha própria (uid ou playerId legado): bem-vindo de volta com nome/PV
+  for (const quem of [{ uid: 'uid-1' }, { playerId: 'p1' }]) {
+    const w = welcomeState([npc, shiryu], quem);
+    assert.equal(w.hasSheet, true);
+    assert.match(w.title, /Bem-vindo de volta, Shiryu/);
+    assert.match(w.body, /Armadura de Dragão • PV 8\/10/);
+    assert.match(w.installTip, /Instalar aplicativo/);
+  }
+  // sem ficha (só NPC/alheia na sala): orienta criar
+  const sem = welcomeState([npc], { uid: 'uid-9', playerId: 'p9' });
+  assert.equal(sem.hasSheet, false);
+  assert.match(sem.title, /Bem-vindo ao Santuário/);
+  assert.match(sem.body, /ainda não tem ficha/);
+  assert.match(sem.body, /Criar minha ficha/);
+  // já instalado como app: sem dica de instalar
+  assert.equal(welcomeState([shiryu], { uid: 'uid-1', installed: true }).installTip, null);
+  assert.equal(welcomeState([], { installed: true }).installTip, null);
+  // sem armadura: frase própria, sem "Armadura de Sem armadura"
+  const livre = normalizeChar({ name: 'Aspirante', armorName: 'Sem armadura', ownerId: 'p2', hp: 10, hpMax: 10 });
+  const wLivre = welcomeState([livre], { playerId: 'p2' });
+  assert.match(wLivre.body, /sem armadura, só com o próprio cosmo/);
+  assert.ok(!wLivre.body.includes('Armadura de Sem armadura'));
+});
+
+test('rosto do sistema: exclusivo das boas-vindas/dúvidas, não selecionável', () => {
+  // fora de todas as listas que alimentam os seletores
+  for (const lista of [FACE_IDS, MALE_FACES, FEMALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, ALLOWED_AVATARS]) {
+    assert.ok(!lista.includes(SYSTEM_FACE_ID));
+  }
+  // tentar usar numa ficha/mensagem cai no avatar padrão, nunca no guia
+  assert.notEqual(normalizeChar({ name: 'Teste', avatar: SYSTEM_FACE_ID }).avatar, SYSTEM_FACE_ID);
+  assert.notEqual(normalizeMsg({ author: 'Teste', avatar: SYSTEM_FACE_ID, text: 'oi' }).avatar, SYSTEM_FACE_ID);
+  // boas-vindas sempre apresentadas pelo guia, com ou sem ficha
+  assert.equal(welcomeState([], {}).guideAvatar, SYSTEM_FACE_ID);
+  const own = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', ownerId: 'p1' });
+  assert.equal(welcomeState([own], { playerId: 'p1' }).guideAvatar, SYSTEM_FACE_ID);
+  // a guia se apresenta nas boas-vindas, com ou sem ficha
+  assert.match(GUIDE_INTRO, /^Sou a sua guia/);
+  assert.equal(welcomeState([], {}).guideIntro, GUIDE_INTRO);
+  assert.equal(welcomeState([own], { playerId: 'p1' }).guideIntro, GUIDE_INTRO);
+  // dúvidas cobrem o essencial do sistema atual
+  const ajuda = SYSTEM_HELP.map((i) => `${i.title} ${i.body}`).join('\n');
+  for (const trecho of ['10 pontos', 'PV = V×5', 'PA = R×3', 'Golpe', 'Especial', 'Defesa usa a armadura', 'sempre perde 1 PA', 'Esquiva é tudo ou nada', 'Sentir o cosmo', 'erro crítico']) {
+    assert.ok(ajuda.includes(trecho), trecho);
+  }
 });

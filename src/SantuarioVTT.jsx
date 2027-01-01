@@ -19,12 +19,13 @@ import {
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId,
+  resolveArmorByImgId, resolveSceneByImgId, shouldShowWelcome, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
+import { SYSTEM_FACE_IMAGE } from './lib/systemFaceImage.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { ARMOR_BROKEN_IMAGES } from './lib/armorBrokenImages.js';
@@ -60,7 +61,9 @@ function statusFromHpText(hpText) {
 function Face({ avatar, size = 46, ring, status }) {
   const variant = status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
     : FACE_STATUS_IMAGES[status]?.[avatar];
-  const src = variant || FACE_IMAGES[avatar];
+  // Rosto exclusivo do Guia do Sistema (boas-vindas/dúvidas): fora dos
+  // seletores de jogador/NPC, nunca selecionável numa ficha.
+  const src = avatar === SYSTEM_FACE_ID ? SYSTEM_FACE_IMAGE : (variant || FACE_IMAGES[avatar]);
   if (src) {
     return <span className="tag-ouro" style={{ borderRadius: Math.max(8, Math.round(size * 0.26)) }}><img src={src} alt="" width={size} height={Math.round(size * 1.6)}
       className="inline-block shrink-0 object-cover align-[-4px]"
@@ -104,6 +107,7 @@ function ArmorEmblem({ armor, size = 38, broken = false }) {
 // Armadura quebrada (PA 0) mostra o totem quebrado; rosto segue o
 // status de PV; NPC oculto ganha 🙈 (só o GM o vê); ativo brilha.
 function faceSrc(avatar, status) {
+  if (avatar === SYSTEM_FACE_ID) return SYSTEM_FACE_IMAGE;
   const variant = status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
     : FACE_STATUS_IMAGES[status]?.[avatar];
   return variant || FACE_IMAGES[avatar] || null;
@@ -395,6 +399,9 @@ export default function SantuarioVTT() {
   const [authUid, setAuthUid] = useState(null);
   const [syncError, setSyncError] = useState('');
   const [presenceCount, setPresenceCount] = useState(0);
+  const [charsLoaded, setCharsLoaded] = useState(false); // fichas já sincronizaram?
+  const [welcomeVisible, setWelcomeVisible] = useState(false);
+  const [systemHelpVisible, setSystemHelpVisible] = useState(false);
   const [msgLimit, setMsgLimit] = useState(MSG_PAGE_SIZE);
   const [hasOlder, setHasOlder] = useState(false);
   const [text, setText] = useState(() => { try { return localStorage.getItem(`santuario_vtt_draft_${getRoomFromUrl()}`) || ''; } catch { return ''; } });
@@ -423,10 +430,11 @@ export default function SantuarioVTT() {
   const noticeTimer = useRef(null);
   const prevCharsRef = useRef(null); // null = ainda sem baseline (1ª carga não dispara)
   const gmRef = useRef(false);
+  const welcomeCheckedRef = useRef(false);
   useEffect(() => { charsRef.current = chars; }, [chars]);
   useEffect(() => { gmRef.current = gm; }, [gm]);
   // Trocar de sala zera o baseline: PA já 0 na sala nova não dispara.
-  useEffect(() => { prevCharsRef.current = null; setShatteredQueue([]); }, [roomCode]);
+  useEffect(() => { prevCharsRef.current = null; setShatteredQueue([]); setCharsLoaded(false); setWelcomeVisible(false); welcomeCheckedRef.current = false; }, [roomCode]);
   // Armadura despedaçada: detecta a transição PA >0 -> 0 ao sincronizar,
   // em qualquer sessão (quem apanhou, GM e os outros jogadores veem).
   useEffect(() => {
@@ -481,10 +489,23 @@ export default function SantuarioVTT() {
     const down = chatTapRef.current;
     chatTapRef.current = null;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
-    if (e.target.closest('button, a, input, select, textarea, .wa-bubble-me, .wa-bubble-other, .roll-card, .narrate-card, .tag-ouro')) return;
+    if (e.target.closest('button, a, input, select, textarea, .wa-bubble-me, .wa-bubble-other, .roll-card, .narrate-card, .welcome-card, .tag-ouro')) return;
     openScenePeek();
   };
   useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
+  // Boas-vindas ao acessar: só depois que as fichas carregaram (para
+  // saber se já tem ficha) e no máximo 1x a cada 30 min por sala neste
+  // aparelho. É cartão local de quem entrou — não posta no chat.
+  useEffect(() => {
+    if (!charsLoaded || welcomeCheckedRef.current) return;
+    welcomeCheckedRef.current = true;
+    const key = `santuario_vtt_welcome_${roomCode}`;
+    let last = 0;
+    try { last = Number(localStorage.getItem(key)) || 0; } catch { /* sem storage */ }
+    if (!shouldShowWelcome({ loaded: true, lastShownAt: last })) return;
+    try { localStorage.setItem(key, String(Date.now())); } catch { /* sem storage */ }
+    setWelcomeVisible(true);
+  }, [charsLoaded, roomCode]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
 
   const firebase = useMemo(() => {
@@ -515,6 +536,7 @@ export default function SantuarioVTT() {
     setSceneId(saved?.sceneId || 'santuario');
     setGmPinHash(saved?.gmPinHash || '');
     setActiveId((cur) => cur || localChars.find((c) => isOwnChar(c, { playerId }))?.id || '');
+    setCharsLoaded(true);
   };
   const persistLocal = (next = {}) => {
     if (!localRef.current) return;
@@ -558,7 +580,7 @@ export default function SantuarioVTT() {
       setActiveId((cur) => (merged.some((c) => c.id === cur) ? cur
         : merged.find((c) => isOwnChar(c, { uid: authUid, playerId }))?.id || ''));
     };
-    unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); }, onErr));
+    unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); setCharsLoaded(true); }, onErr));
     unsubs.push(onValue(roomRef('deletedCharacters'), (snap) => { slicesRef.current.deleted = snap.val() || {}; recomputeChars(); }, onErr));
     unsubs.push(onValue(roomRef('sceneId'), (snap) => { if (snap.val()) setSceneId(snap.val()); }, onErr));
     unsubs.push(onValue(roomRef('gmPinHash'), (snap) => setGmPinHash(snap.val() || ''), onErr));
@@ -1067,6 +1089,13 @@ export default function SantuarioVTT() {
   const statusLabel = { online: '● Online', offline: '● Offline', local: '● Local (neste aparelho)', erro: '● Erro', conectando: '● Conectando...' }[status];
   const activeArmor = active ? ARMOR_BY_NAME[active.armorName] : null;
   const activeTier = active ? tierForPoints(totalStats(active.attrs)) : 'Bronze';
+  const appInstalled = (() => {
+    try { return window.matchMedia('(display-mode: standalone)').matches || Boolean(window.navigator.standalone); }
+    catch { return false; }
+  })();
+  const welcome = welcomeVisible
+    ? welcomeState(chars, { uid: authUid, playerId, installed: appInstalled })
+    : null;
 
   return (
     <div className="relative flex h-[100dvh] flex-col overflow-hidden">
@@ -1107,6 +1136,7 @@ export default function SantuarioVTT() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => setSystemHelpVisible(true)} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Dúvidas do sistema" aria-label="Dúvidas do sistema">❓</button>
               <button type="button" onClick={() => setSoundOn(setSoundEnabled(!soundOn))} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Sons e vibração">{soundOn ? '🔊' : '🔇'}</button>
               <a href={shareLink} target="_blank" rel="noreferrer" className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Compartilhar no WhatsApp"><Share2 className="h-3.5 w-3.5" /></a>
               <button type="button" onClick={() => openNew(false)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-extrabold text-slate-950"><Plus className="inline h-3.5 w-3.5" /> Novo</button>
@@ -1152,6 +1182,32 @@ export default function SantuarioVTT() {
             <main className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3"
               onPointerDown={(e) => { chatTapRef.current = { x: e.clientX, y: e.clientY }; }}
               onClick={onChatBackgroundTap}>
+              {welcome && (
+                <div className="welcome-card px-4 py-3">
+                  <div className="flex items-start gap-3">
+                    <Face avatar={welcome.guideAvatar} size={52} ring="#f59e0b" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-extrabold text-amber-200">{welcome.title}</div>
+                      <div className="mt-0.5 text-sm italic text-amber-100">{welcome.guideIntro}</div>
+                      <div className="mt-1 text-sm text-amber-50">{welcome.body}</div>
+                      {welcome.installTip && <div className="mt-1 text-xs font-semibold text-sky-200">{welcome.installTip}</div>}
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {welcome.hasSheet ? (
+                          <button type="button" onClick={() => { setActiveId(welcome.char.id); setView('ficha'); setWelcomeVisible(false); }}
+                            className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950">Ver minha ficha</button>
+                        ) : (
+                          <button type="button" onClick={() => openNew(false)}
+                            className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950">✦ Criar minha ficha</button>
+                        )}
+                        <button type="button" onClick={() => setSystemHelpVisible(true)}
+                          className="btn-arcano rounded-lg px-3 py-1.5 text-xs font-bold">❓ Dúvidas do sistema</button>
+                        <button type="button" onClick={() => setWelcomeVisible(false)}
+                          className="btn-arcano rounded-lg px-3 py-1.5 text-xs font-bold">Entendi</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
               {hasOlder && (
                 <div className="text-center">
                   <button type="button" onClick={() => setMsgLimit((n) => n + MSG_PAGE_SIZE)} className="btn-arcano rounded-full px-3 py-1 text-[11px] font-bold">Ver mensagens anteriores</button>
@@ -1375,6 +1431,35 @@ export default function SantuarioVTT() {
               ))}
             </div>
             <button type="button" onClick={() => setShowTests(false)} className="w-full rounded-xl bg-slate-800 py-2 text-xs font-bold text-slate-300">Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {systemHelpVisible && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Dúvidas do sistema"
+          onClick={() => setSystemHelpVisible(false)}>
+          <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <Face avatar={SYSTEM_FACE_ID} size={58} ring="#f59e0b" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-amber-200">❓ Dúvidas do sistema</h3>
+                  <button type="button" onClick={() => setSystemHelpVisible(false)} className="h-7 w-7 shrink-0 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Sou a sua guia. Aqui vai o resumo rápido para jogar sem travar a mesa.</p>
+              </div>
+            </div>
+            <div className="mt-3 space-y-2">
+              {SYSTEM_HELP.map((item) => (
+                <section key={item.title} className="rounded-xl border border-amber-400/25 bg-slate-900/70 px-3 py-2.5">
+                  <h4 className="text-sm font-extrabold text-amber-200">{item.title}</h4>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-200">{item.body}</p>
+                </section>
+              ))}
+            </div>
+            <button type="button" onClick={() => setSystemHelpVisible(false)}
+              className="mt-3 w-full rounded-xl bg-amber-400 px-4 py-2 text-sm font-extrabold text-slate-950">Entendi</button>
           </div>
         </div>
       )}
