@@ -1,18 +1,35 @@
-// Service worker mínimo: permite instalar o Santuário como aplicativo.
-// NÃO guarda HTML/JS em cache: index velho apontava pra bundle apagado
-// e o jogo travava na tela de loading. Rede sempre; limpa caches antigos.
+// Service worker do Santuário: permite instalar como aplicativo e
+// guarda em cache SÓ os arquivos de /assets/ (nome com hash, imutável:
+// index-XXXX.js/css). HTML e o resto vêm sempre da rede — index velho
+// apontando pra bundle apagado travava o jogo na tela de loading.
+// Sem isso, o bundle (~11 MB) rebaixava a cada abertura no celular.
+const ASSET_CACHE = 'santuario-assets-v1';
 self.addEventListener('install', (e) => {
   e.waitUntil(self.skipWaiting());
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k !== ASSET_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
       .then(() => self.clients.matchAll({ type: 'window' }))
       .then((cs) => cs.forEach((c) => { try { c.navigate(c.url); } catch (_) {} }))
   );
 });
-self.addEventListener('fetch', () => {
-  // Sem cache: tudo vem da rede (jogo em tempo real).
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/assets/')) {
+    return; // rede, sem cache (jogo em tempo real)
+  }
+  e.respondWith(
+    caches.open(ASSET_CACHE).then((cache) =>
+      cache.match(e.request).then((hit) => {
+        if (hit) return hit;
+        return fetch(e.request).then((res) => {
+          if (res.ok) cache.put(e.request, res.clone());
+          return res;
+        });
+      })
+    )
+  );
 });
