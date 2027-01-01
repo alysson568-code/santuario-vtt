@@ -15,6 +15,184 @@
         "activeId": {
           ".write": false
         },
+        "arena": {
+          "$other": {
+            ".validate": false
+          },
+          "players": {
+            "$uid": {
+              "$other": {
+                ".validate": false
+              },
+              ".validate": "newData.hasChildren(['charId', 'name', 'avatar', 'armorName', 'color', 'at', 'sessionId'])",
+              ".write": "auth != null && $uid === auth.uid",
+              "charId": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "avatar": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+              },
+              "armorName": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "color": {
+                ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000"
+              },
+              "sessionId": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              }
+            }
+          },
+          "challenges": {
+            "$matchId": {
+              "$other": {
+                ".validate": false
+              },
+              ".validate": "newData.hasChildren(['id', 'fromUid', 'toUid', 'fromCharId', 'toCharId', 'fromName', 'toName', 'status', 'createdAt', 'expiresAt', 'scoreFrom', 'scoreTo', 'round', 'readyFrom', 'readyTo', 'updatedAt']) && newData.child('id').val() === $matchId && newData.child('fromUid').val() !== newData.child('toUid').val()",
+              ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('fromUid').val() === auth.uid) || (data.exists() && (data.child('fromUid').val() === auth.uid || data.child('toUid').val() === auth.uid) && (!newData.exists() || (newData.child('id').val() === data.child('id').val() && newData.child('fromUid').val() === data.child('fromUid').val() && newData.child('toUid').val() === data.child('toUid').val() && newData.child('fromCharId').val() === data.child('fromCharId').val() && newData.child('toCharId').val() === data.child('toCharId').val() && newData.child('createdAt').val() === data.child('createdAt').val()))))",
+              "id": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+              },
+              "fromUid": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              },
+              "toUid": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              },
+              "fromCharId": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              },
+              "toCharId": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)"
+              },
+              "fromName": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "toName": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "status": {
+                ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'active' || newData.val() === 'done' || newData.val() === 'declined' || newData.val() === 'cancelled')"
+              },
+              "createdAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000"
+              },
+              "expiresAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 3600000"
+              },
+              "acceptedAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000"
+              },
+              "updatedAt": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000"
+              },
+              "scoreFrom": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 2"
+              },
+              "scoreTo": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 2"
+              },
+              "round": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+              },
+              "readyFrom": {
+                ".validate": "newData.isBoolean()"
+              },
+              "readyTo": {
+                ".validate": "newData.isBoolean()"
+              },
+              "winnerUid": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{0,64}$/)"
+              },
+              "winnerCharId": {
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{0,64}$/)"
+              },
+              "winnerName": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "announced": {
+                ".validate": "newData.isBoolean()"
+              },
+              "counted": {
+                ".validate": "newData.isBoolean()"
+              },
+              "exchanges": {
+                "$idx": {
+                  "$other": {
+                    ".validate": false
+                  },
+                  ".validate": "newData.hasChildren(['round', 'fromLabel', 'fromAtkDie', 'fromAtkTotal', 'fromReactKind', 'fromReactLabel', 'fromReactDie', 'fromReactTotal', 'fromDamage', 'toLabel', 'toAtkDie', 'toAtkTotal', 'toReactKind', 'toReactLabel', 'toReactDie', 'toReactTotal', 'toDamage', 'winner'])",
+                  "round": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 5"
+                  },
+                  "fromLabel": {
+                    ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+                  },
+                  "toLabel": {
+                    ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+                  },
+                  "fromReactLabel": {
+                    ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+                  },
+                  "toReactLabel": {
+                    ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+                  },
+                  "fromReactKind": {
+                    ".validate": "newData.isString() && (newData.val() === 'defesa' || newData.val() === 'esquiva')"
+                  },
+                  "toReactKind": {
+                    ".validate": "newData.isString() && (newData.val() === 'defesa' || newData.val() === 'esquiva')"
+                  },
+                  "winner": {
+                    ".validate": "newData.isString() && (newData.val() === 'from' || newData.val() === 'to' || newData.val() === 'draw')"
+                  },
+                  "fromAtkDie": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+                  },
+                  "fromReactDie": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+                  },
+                  "toAtkDie": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+                  },
+                  "toReactDie": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 6"
+                  },
+                  "fromAtkTotal": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  },
+                  "fromReactTotal": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  },
+                  "toAtkTotal": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  },
+                  "toReactTotal": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  },
+                  "fromDamage": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  },
+                  "toDamage": {
+                    ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99"
+                  }
+                }
+              }
+            }
+          },
+          "wins": {
+            "$charId": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 99999",
+              ".write": "auth != null"
+            }
+          }
+        },
         "characters": {
           "$charId": {
             "$other": {
