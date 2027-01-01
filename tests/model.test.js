@@ -6,6 +6,7 @@ import {
   allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
+  ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
 } from '../src/lib/model.js';
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
@@ -437,4 +438,69 @@ test('notificações opção 1: fora de foco avisa, agrupado, sem spam da própr
   const ajuda = SYSTEM_HELP.map((i) => `${i.title} ${i.body}`).join('\n');
   assert.ok(ajuda.includes('🔔 Notificações'));
   assert.ok(ajuda.includes('fechar o app de vez, não avisa'));
+});
+
+test('arena melhor de 3: troca decide por dano que passa, golpe mais fraco que técnica', () => {
+  const seiya = normalizeChar({ name: 'Seiya', armorName: 'Pégaso', attrs: { F: 3, H: 2, V: 2, C: 2, A: 1, R: 2 } });
+  const shiryu = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', attrs: { F: 2, H: 2, V: 2, C: 2, A: 3, R: 2 } });
+  // troca 1 = Golpe (F), troca 2/3 = técnica de Cosmo (mais forte)
+  assert.equal(arenaAttackPlan(seiya, 1).bonus, 3);
+  assert.match(arenaAttackPlan(seiya, 2).label, /Meteoro de Pégaso/);
+  assert.equal(arenaAttackPlan(seiya, 2).bonus, 4); // C2+2
+  assert.equal(arenaAttackPlan(seiya, 3).bonus, 5); // C2+3
+  // reação: Defesa com armadura se A>=H, senão Esquiva; sem armadura só Esquiva
+  assert.equal(arenaReactionPlan(shiryu).kind, 'defesa'); // A3>=H2
+  assert.equal(arenaReactionPlan(seiya).kind, 'esquiva'); // A1<H2
+  assert.equal(arenaReactionPlan(normalizeChar({ armorName: NO_ARMOR, attrs: { F: 2, H: 1, V: 2, C: 2, A: 5, R: 1 } })).kind, 'esquiva');
+  // Seiya golpe 5+3=8 contra Defesa 2+3=5 => 3 de dano; Shiryu golpe 3+2=5 contra Esquiva 4+2=6 => 0
+  const ex = resolveArenaExchange(seiya, shiryu, 1, { fromAtk: 5, fromReact: 4, toAtk: 3, toReact: 2 });
+  assert.equal(ex.fromDamage, 3);
+  assert.equal(ex.toDamage, 0);
+  assert.equal(ex.winner, 'from');
+  // erro crítico no ataque = total 0
+  const crit = resolveArenaExchange(seiya, shiryu, 1, { fromAtk: 1, fromReact: 4, toAtk: 3, toReact: 2 });
+  assert.equal(crit.fromAtkTotal, 0);
+  assert.equal(crit.winner, 'to');
+});
+
+test('arena melhor de 3: primeiro a 2 trocas, empate segue até o teto', () => {
+  const base = { id: 'arena_1', fromUid: 'u1', toUid: 'u2', fromCharId: 'c1', toCharId: 'c2', fromName: 'Seiya', toName: 'Shiryu', status: 'active', scoreFrom: 0, scoreTo: 0, round: 1, exchanges: {} };
+  const win = (round, winner) => ({ round, winner });
+  let m = applyArenaExchange(base, win(1, 'from'));
+  assert.equal(m.status, 'active');
+  assert.equal(m.scoreFrom, 1);
+  m = applyArenaExchange(m, win(2, 'to'));
+  assert.equal(m.status, 'active'); // 1x1, terceira troca decide
+  m = applyArenaExchange(m, win(3, 'from'));
+  assert.equal(m.status, 'done');
+  assert.equal(m.winnerName, 'Seiya');
+  assert.equal(Object.keys(m.exchanges).length, 3);
+  // 2x0 fecha na segunda troca
+  let m2 = applyArenaExchange(applyArenaExchange(base, win(1, 'to')), win(2, 'to'));
+  assert.equal(m2.status, 'done');
+  assert.equal(m2.winnerUid, 'u2');
+  // empates não pontuam; no teto, placar igual é empate
+  let m3 = base;
+  for (let r = 1; r <= ARENA_MAX_EXCHANGES; r += 1) m3 = applyArenaExchange(m3, win(r, 'draw'));
+  assert.equal(m3.status, 'done');
+  assert.equal(m3.winnerName, 'Empate');
+});
+
+test('arena: presença, desafio expirado e ocupado', () => {
+  const player = normalizeArenaPlayer({ charId: 'c_x', name: 'Seiya', avatar: 'c5', armorName: 'Pégaso', color: '#38bdf8', at: 10, sessionId: 's_1' }, 'uid-1');
+  assert.equal(player.uid, 'uid-1');
+  assert.equal(player.armorName, 'Pégaso');
+  assert.equal(normalizeArenaPlayer(null, 'u'), null);
+  const match = normalizeArenaMatch({ fromUid: 'u1', toUid: 'u2', status: 'pending', expiresAt: 1000, exchanges: { 0: { round: 1, winner: 'from' } } }, 'arena_9');
+  assert.equal(match.id, 'arena_9');
+  assert.equal(match.exchanges.length, 1);
+  assert.equal(arenaMatchExpired(match, 999), false);
+  assert.equal(arenaMatchExpired(match, 1001), true);
+  assert.equal(arenaBusyUid([match], 'u1', 999), true);
+  assert.equal(arenaBusyUid([match], 'u1', 1001), false); // expirado libera
+  assert.equal(arenaBusyUid([{ ...match, status: 'active', expiresAt: 0 }], 'u2', 5000), true);
+  assert.equal(arenaBusyUid([{ ...match, status: 'done' }], 'u1', 999), false);
+  const ajuda = SYSTEM_HELP.map((i) => `${i.title} ${i.body}`).join('\n');
+  assert.ok(ajuda.includes('Arena — Melhor de 3'));
+  assert.ok(ajuda.includes('dois jogadores online'));
 });

@@ -21,6 +21,8 @@ import {
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId, shouldShowWelcome, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
+  ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
+  normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
   totalStats, uid, validateChar, validateMsg,
 pvMax, paMax, NO_ARMOR, } from './lib/model.js';
 import { SCENE_IMAGES } from './lib/sceneImages.js';
@@ -427,6 +429,12 @@ export default function SantuarioVTT() {
   const [roomInput, setRoomInput] = useState('');
   const [form, setForm] = useState(null);
   const [armorReinoTab, setArmorReinoTab] = useState('Santuario'); // aba de reino do seletor de armadura
+  // Arena Melhor de 3: presença na Arena, desafios/lutas e vitórias.
+  const [arenaPlayers, setArenaPlayers] = useState([]);
+  const [arenaMatches, setArenaMatches] = useState([]);
+  const [arenaWins, setArenaWins] = useState({});
+  const [arenaUnavailable, setArenaUnavailable] = useState(false); // regras da Arena ainda não coladas
+  const [arenaDismissedId, setArenaDismissedId] = useState(''); // resultado já fechado neste aparelho
 
   const endRef = useRef(null);
   const chatTapRef = useRef(null); // posição do toque no fundo do chat (anti-rolagem)
@@ -439,6 +447,7 @@ export default function SantuarioVTT() {
   const prevCharsRef = useRef(null); // null = ainda sem baseline (1ª carga não dispara)
   const gmRef = useRef(false);
   const welcomeCheckedRef = useRef(false);
+  const arenaSeenRef = useRef({ exchanges: {}, incoming: new Set(), baseline: false });
   useEffect(() => { charsRef.current = chars; }, [chars]);
   useEffect(() => { gmRef.current = gm; }, [gm]);
   // Trocar de sala zera o baseline: PA já 0 na sala nova não dispara.
@@ -647,6 +656,13 @@ export default function SantuarioVTT() {
       const v = snap.val() || {};
       setPresenceCount(Object.values(v).reduce((n, s) => n + Object.keys(s || {}).length, 0));
     }, onErr));
+    unsubs.push(onValue(roomRef('arena'), (snap) => {
+      const v = snap.val() || {};
+      setArenaPlayers(Object.entries(v.players || {}).map(([uidKey, pl]) => normalizeArenaPlayer(pl, uidKey)).filter(Boolean));
+      setArenaMatches(Object.entries(v.challenges || {}).map(([idKey, m]) => normalizeArenaMatch(m, idKey)).filter(Boolean)
+        .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)));
+      setArenaWins(v.wins && typeof v.wins === 'object' ? v.wins : {});
+    }, () => setArenaUnavailable(true)));
     const presRef = roomRef(`presence/${authUid}/${sessionIdRef.current}`);
     set(presRef, { online: true, at: serverTimestamp() }).catch(() => {});
     onDisconnect(presRef).remove().catch(() => {});
@@ -696,6 +712,198 @@ export default function SantuarioVTT() {
     else if (last.kind === 'chat') sfx.pop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msgs, authUid, playerId, roomCode, notifOn, soundOn]);
+
+  // --- Arena de Luta Rápida — Melhor de 3 (dois jogadores online) ---
+  // Só ficha própria de jogador entra (NPC/GM narrando não luta).
+  // Presença na Arena = quem pode ser desafiado agora; desafio expira
+  // em 60s; os dois apertam o mesmo botão LUTAR por troca e o sistema
+  // resolve a troca numa transação (os dois celulares veem o mesmo
+  // resultado). Treino: não gasta PV/PA/Cosmo da campanha.
+  const ownChar = chars.find((c) => isOwnChar(c, { uid: authUid, playerId })) || null;
+  const arenaNow = Date.now();
+  const arenaOnlinePlayers = arenaPlayers.filter((pl) => pl.at > arenaNow - 60000);
+  const myArenaMatches = arenaMatches.filter((m) => authUid && (m.fromUid === authUid || m.toUid === authUid));
+  const myLiveArenaMatch = myArenaMatches.find((m) => m.status === 'active'
+    || (m.status === 'pending' && !arenaMatchExpired(m))) || null;
+  const myDoneArenaMatch = myArenaMatches.find((m) => m.status === 'done' && m.id !== arenaDismissedId) || null;
+  const arenaMatchRaw = (m) => {
+    const exchanges = {};
+    (Array.isArray(m.exchanges) ? m.exchanges : []).forEach((e, i) => { exchanges[String(i)] = e; });
+    const raw = {
+      id: m.id, fromUid: m.fromUid, toUid: m.toUid,
+      fromCharId: m.fromCharId, toCharId: m.toCharId,
+      fromName: m.fromName, toName: m.toName, status: m.status,
+      createdAt: m.createdAt, expiresAt: m.expiresAt,
+      scoreFrom: m.scoreFrom, scoreTo: m.scoreTo, round: m.round,
+      readyFrom: Boolean(m.readyFrom), readyTo: Boolean(m.readyTo),
+      updatedAt: m.updatedAt || Date.now(),
+    };
+    if (Object.keys(exchanges).length) raw.exchanges = exchanges;
+    if (m.acceptedAt) raw.acceptedAt = m.acceptedAt;
+    if (m.status === 'done') {
+      raw.winnerUid = m.winnerUid || ''; raw.winnerCharId = m.winnerCharId || '';
+      raw.winnerName = m.winnerName || 'Empate';
+    }
+    if (m.announced) raw.announced = true;
+    if (m.counted) raw.counted = true;
+    return raw;
+  };
+  const arenaShouldBePresent = Boolean(authUid && ownChar && !localRef.current
+    && (view === 'arena' || myLiveArenaMatch));
+  const ownCharId = ownChar?.id || '';
+  const ownCharName = ownChar?.name || '';
+  const ownCharAvatar = ownChar?.avatar || '';
+  const ownCharArmor = ownChar?.armorName || '';
+  const ownCharColor = ownChar?.color || '';
+  useEffect(() => {
+    if (!arenaShouldBePresent || !firebase) return undefined;
+    const presRef = roomRef(`arena/players/${authUid}`);
+    const data = () => ({
+      charId: ownCharId, name: ownCharName, avatar: ownCharAvatar,
+      armorName: ownCharArmor, color: ownCharColor,
+      at: Date.now(), sessionId: sessionIdRef.current,
+    });
+    const beat = () => set(presRef, data()).then(() => setArenaUnavailable(false)).catch(() => setArenaUnavailable(true));
+    beat();
+    onDisconnect(presRef).remove().catch(() => {});
+    const t = setInterval(beat, 25000);
+    return () => { clearInterval(t); set(presRef, null).catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arenaShouldBePresent, authUid, roomCode, ownCharId, ownCharName, ownCharAvatar, ownCharArmor, ownCharColor]);
+  // Desafio pendente expira sozinho (quem desafiou limpa).
+  useEffect(() => {
+    if (!authUid || localRef.current) return undefined;
+    const t = setInterval(() => {
+      arenaMatches.filter((m) => m.fromUid === authUid && arenaMatchExpired(m))
+        .forEach((m) => update(roomRef(`arena/challenges/${m.id}`), { status: 'cancelled', updatedAt: Date.now() }).catch(() => {}));
+    }, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arenaMatches, authUid, roomCode]);
+  // Som/aviso: desafio novo pra mim e troca nova da minha luta.
+  useEffect(() => {
+    const seen = arenaSeenRef.current;
+    if (!seen.baseline) {
+      seen.baseline = true;
+      myArenaMatches.forEach((m) => {
+        seen.exchanges[m.id] = m.exchanges.length;
+        if (m.status === 'pending' && m.toUid === authUid) seen.incoming.add(m.id);
+      });
+      return;
+    }
+    myArenaMatches.forEach((m) => {
+      if (m.status === 'pending' && m.toUid === authUid && !seen.incoming.has(m.id)) {
+        seen.incoming.add(m.id);
+        sfx.pop();
+        showNotice(`⚔️ ${m.fromName} desafiou você na Arena! Aceite em até 60s.`);
+      }
+      const prevCount = seen.exchanges[m.id] || 0;
+      if (m.exchanges.length > prevCount) {
+        const last = m.exchanges[m.exchanges.length - 1];
+        const iAmFrom = m.fromUid === authUid;
+        if (m.status === 'done') sfx.magic();
+        else if ((last.winner === 'from') === iAmFrom && last.winner !== 'draw') sfx.sword();
+        else if (last.winner === 'draw') sfx.dice();
+        else sfx.shield();
+      }
+      seen.exchanges[m.id] = m.exchanges.length;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arenaMatches, authUid]);
+  // Resultado: anuncia 1 vez no chat e conta a vitória 1 vez.
+  // Quem anuncia/conta é o vencedor (empate: quem desafiou); as flags
+  // announced/counted são reivindicadas em transação (reload não repete).
+  useEffect(() => {
+    if (!authUid || localRef.current) return;
+    const done = myArenaMatches.find((m) => m.status === 'done'
+      && (m.winnerUid ? m.winnerUid === authUid : m.fromUid === authUid)
+      && (!m.announced || !m.counted));
+    if (!done) return;
+    const claim = (field) => runTransaction(roomRef(`arena/challenges/${done.id}/${field}`),
+      (cur) => (cur ? undefined : true)).then((r) => r.committed).catch(() => false);
+    (async () => {
+      if (!done.announced && await claim('announced')) {
+        systemMsg(done.winnerUid
+          ? `⚔️ Arena — Melhor de 3: ${done.winnerName} venceu ${done.winnerUid === done.fromUid ? done.toName : done.fromName} por ${done.scoreFrom} × ${done.scoreTo} nas trocas!`
+          : `⚔️ Arena — Melhor de 3: ${done.fromName} × ${done.toName} terminou empatado (${done.scoreFrom} × ${done.scoreTo})!`, 'system', '✦');
+      }
+      if (!done.counted && done.winnerCharId && await claim('counted')) {
+        runTransaction(roomRef(`arena/wins/${done.winnerCharId}`), (cur) => (Number(cur) || 0) + 1).catch(() => {});
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arenaMatches, authUid, roomCode]);
+  const challengeArenaPlayer = (player) => {
+    if (!ownChar || !authUid) { showNotice('Crie sua ficha para entrar na Arena.'); return; }
+    if (!player || player.uid === authUid) return;
+    if (arenaBusyUid(arenaMatches, authUid) || arenaBusyUid(arenaMatches, player.uid)) {
+      showNotice('Um dos dois já está num desafio/luta da Arena.'); return;
+    }
+    const now = Date.now();
+    const match = {
+      id: uid('arena'), fromUid: authUid, toUid: player.uid,
+      fromCharId: ownChar.id, toCharId: player.charId,
+      fromName: ownChar.name, toName: player.name, status: 'pending',
+      createdAt: now, expiresAt: now + ARENA_CHALLENGE_TTL_MS, updatedAt: now,
+      scoreFrom: 0, scoreTo: 0, round: 1, readyFrom: false, readyTo: false, exchanges: [],
+    };
+    set(roomRef(`arena/challenges/${match.id}`), arenaMatchRaw(match))
+      .then(() => showNotice(`⚔️ Desafio enviado para ${player.name}. Ele tem 60s para aceitar.`))
+      .catch(() => { setArenaUnavailable(true); showNotice('Não foi possível desafiar (regras da Arena/rede).'); });
+  };
+  const respondArenaChallenge = (match, accept) => {
+    runTransaction(roomRef(`arena/challenges/${match.id}`), (cur) => {
+      if (!cur) return undefined;
+      const m = normalizeArenaMatch(cur, match.id);
+      if (m.status !== 'pending' || arenaMatchExpired(m)) return undefined;
+      return arenaMatchRaw({
+        ...m, status: accept ? 'active' : 'declined',
+        acceptedAt: accept ? Date.now() : m.acceptedAt, updatedAt: Date.now(),
+      });
+    }).then((r) => {
+      if (!r.committed) showNotice('Esse desafio já expirou ou foi resolvido.');
+      else if (accept) { setView('arena'); sfx.sword(); }
+    }).catch(() => showNotice('Não foi possível responder ao desafio (permissão/rede).'));
+  };
+  const cancelArenaMatch = (match, forfeit = false) => {
+    runTransaction(roomRef(`arena/challenges/${match.id}`), (cur) => {
+      if (!cur) return undefined;
+      const m = normalizeArenaMatch(cur, match.id);
+      if (forfeit) {
+        if (m.status !== 'active') return undefined;
+        const iAmFrom = m.fromUid === authUid;
+        return arenaMatchRaw({
+          ...m, status: 'done', readyFrom: false, readyTo: false, updatedAt: Date.now(),
+          winnerUid: iAmFrom ? m.toUid : m.fromUid,
+          winnerCharId: iAmFrom ? m.toCharId : m.fromCharId,
+          winnerName: iAmFrom ? m.toName : m.fromName,
+        });
+      }
+      if (m.status !== 'pending') return undefined;
+      return arenaMatchRaw({ ...m, status: 'cancelled', updatedAt: Date.now() });
+    }).catch(() => showNotice('Não foi possível cancelar (permissão/rede).'));
+  };
+  // O botão: aperta LUTAR, marca pronto; quando os dois estão prontos,
+  // a mesma transação rola e grava a troca (resultado único pros dois).
+  const pressArenaFight = (match) => {
+    runTransaction(roomRef(`arena/challenges/${match.id}`), (cur) => {
+      if (!cur) return undefined;
+      const m = normalizeArenaMatch(cur, match.id);
+      if (m.status !== 'active') return undefined;
+      const iAmFrom = m.fromUid === authUid;
+      if (!iAmFrom && m.toUid !== authUid) return undefined;
+      const ready = { ...m, readyFrom: m.readyFrom || iAmFrom, readyTo: m.readyTo || !iAmFrom };
+      if (!(ready.readyFrom && ready.readyTo)) return arenaMatchRaw({ ...ready, updatedAt: Date.now() });
+      const fromChar = charsRef.current.find((c) => c.id === m.fromCharId);
+      const toChar = charsRef.current.find((c) => c.id === m.toCharId);
+      if (!fromChar || !toChar) return undefined;
+      const exchange = resolveArenaExchange(fromChar, toChar, m.round, {
+        fromAtk: d6(), fromReact: d6(), toAtk: d6(), toReact: d6(),
+      });
+      return arenaMatchRaw(applyArenaExchange(ready, exchange));
+    }).then((r) => { if (!r.committed) showNotice('A luta mudou de estado — confira a Arena.'); })
+      .catch(() => showNotice('Não foi possível lutar (permissão/rede).'));
+  };
 
   // NPC oculto: só GM vê (chip/lista) até revelar. Painel só abre para
   // o dono da ficha e para o GM; jogador comum só vê os chips (nome/PV).
@@ -1157,6 +1365,41 @@ export default function SantuarioVTT() {
     );
   };
 
+
+  const renderArenaFighter = (char, fallbackName, score, ready) => (
+    <div className="arena-fighter">
+      <div className="arena-fighter-art">
+        <Face avatar={char?.avatar || 'c1'} size={54} ring={char?.color} />
+        {char && char.armorName !== NO_ARMOR
+          ? <ArmorEmblem armor={ARMOR_BY_NAME[char.armorName]} size={46} />
+          : <span className="arena-fighter-noarmor" title="Sem armadura">👕</span>}
+      </div>
+      <div className="mt-1 truncate text-center text-sm font-extrabold text-white">{char?.name || fallbackName}</div>
+      <div className="truncate text-center text-[11px] text-sky-200">
+        {char ? (char.armorName === NO_ARMOR ? 'Sem armadura' : `Armadura de ${char.armorName}`) : ''}
+      </div>
+      <div className="mt-1 text-center text-base leading-none" aria-label={`${score} trocas vencidas`}>
+        <span className={score >= 1 ? 'text-amber-300' : 'text-slate-600'}>●</span>{' '}
+        <span className={score >= 2 ? 'text-amber-300' : 'text-slate-600'}>●</span>
+      </div>
+      {ready && <div className="mt-1 text-center text-[11px] font-extrabold text-emerald-300">✅ pronto</div>}
+    </div>
+  );
+  const renderArenaExchanges = (m) => (m.exchanges.length ? (
+    <div className="mt-3 space-y-1.5">
+      {m.exchanges.map((e) => (
+        <div key={e.round} className="rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-200">
+          <strong className="text-amber-200">Troca {e.round}:</strong>{' '}
+          {m.fromName} {e.fromLabel} <strong>{e.fromAtkTotal}</strong> × {e.toReactLabel} <strong>{e.toReactTotal}</strong> = {e.fromDamage} de dano
+          {' · '}
+          {m.toName} {e.toLabel} <strong>{e.toAtkTotal}</strong> × {e.fromReactLabel} <strong>{e.fromReactTotal}</strong> = {e.toDamage} de dano
+          {' — '}
+          <strong className="text-amber-200">{e.winner === 'draw' ? 'empate na troca' : `${e.winner === 'from' ? m.fromName : m.toName} venceu a troca`}</strong>
+        </div>
+      ))}
+    </div>
+  ) : null);
+
   const statusLabel = { online: '● Online', offline: '● Offline', local: '● Local (neste aparelho)', erro: '● Erro', conectando: '● Conectando...' }[status];
   const activeArmor = active ? ARMOR_BY_NAME[active.armorName] : null;
   const activeTier = active ? tierForPoints(totalStats(active.attrs)) : 'Bronze';
@@ -1240,9 +1483,18 @@ export default function SantuarioVTT() {
               className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'chat' ? 'bg-amber-400 text-slate-950' : 'btn-arcano'}`}>Chat da Sala</button>
             <button type="button" role="tab" aria-selected={view === 'ficha'} onClick={() => setView('ficha')}
               className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'ficha' ? 'bg-sky-400 text-slate-950' : 'btn-arcano'}`}>Ficha</button>
+            <button type="button" role="tab" aria-selected={view === 'arena'} onClick={() => setView('arena')}
+              className={`flex-1 rounded-lg py-1.5 text-xs font-extrabold ${view === 'arena' ? 'bg-red-500 text-white' : 'btn-arcano'}`}>⚔️ Arena</button>
           </div>
           {syncError && <div className="mt-1.5 rounded-lg border border-amber-400/60 bg-amber-950/80 px-2 py-1 text-[11px] font-semibold text-amber-200">{syncError}</div>}
           {notice && <div className="mt-1.5 rounded-lg border border-sky-400/60 bg-sky-950/80 px-2 py-1 text-[11px] font-semibold text-sky-200">{notice}</div>}
+          {view !== 'arena' && myLiveArenaMatch && myLiveArenaMatch.status === 'pending' && myLiveArenaMatch.toUid === authUid && (
+            <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-red-400/70 bg-red-950/85 px-2 py-1.5 text-[11px] font-bold text-red-100">
+              <span className="min-w-0 flex-1 truncate">⚔️ {myLiveArenaMatch.fromName} desafiou você na Arena!</span>
+              <button type="button" onClick={() => respondArenaChallenge(myLiveArenaMatch, true)} className="arena-fight-btn shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold text-white">Aceitar</button>
+              <button type="button" onClick={() => setView('arena')} className="btn-arcano shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold">Ver</button>
+            </div>
+          )}
         </header>
 
         <div className="flex shrink-0 items-start gap-1 overflow-x-auto border-b border-slate-800/60 bg-[#050c24]/70 px-1.5 py-1.5">
@@ -1252,7 +1504,175 @@ export default function SantuarioVTT() {
           {!visibleChars.length && <span className="text-xs text-slate-300">Nenhuma ficha ainda — toque em <strong>+ Novo</strong> para criar seu Cavaleiro.</span>}
         </div>
 
-        {view === 'chat' ? (
+        {view === 'arena' ? (
+          <main className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="space-y-3">
+              <div className="welcome-card px-4 py-3 text-center">
+                <div className="text-base font-extrabold text-amber-200">⚔️ Arena — Melhor de 3</div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">
+                  Precisa de <strong className="text-amber-200">dois jogadores online</strong> na Arena.
+                  Desafie, o outro aceita e os dois apertam <strong className="text-amber-200">LUTAR</strong>:
+                  cada aperto resolve uma troca e o primeiro a vencer <strong className="text-amber-200">2 trocas</strong> ganha.
+                </p>
+                <p className="mt-1 text-[11px] font-semibold text-sky-200">Treino: não gasta PV, PA nem Cosmo da campanha.</p>
+                {ownChar && <p className="mt-1 text-[11px] font-bold text-amber-300">🏆 Suas vitórias na Arena: {Number(arenaWins[ownChar.id]) || 0}</p>}
+              </div>
+
+              {arenaUnavailable && (
+                <div className="rounded-xl border border-amber-400/60 bg-amber-950/80 px-3 py-2 text-center text-xs font-semibold text-amber-200">
+                  A Arena ainda não foi liberada no banco desta sala (regras do Firebase). O resto do jogo segue normal.
+                </div>
+              )}
+              {(status === 'local' || !authUid) && (
+                <div className="rounded-xl border border-slate-600 bg-slate-900/85 px-3 py-3 text-center text-sm text-slate-200">
+                  A Arena precisa de conexão e de outro jogador online. Entre na sala online para desafiar.
+                </div>
+              )}
+              {authUid && status !== 'local' && !ownChar && (
+                <div className="rounded-xl border border-slate-600 bg-slate-900/85 px-3 py-3 text-center">
+                  <p className="mb-2 text-sm text-slate-200">Você precisa da sua ficha de jogador para lutar na Arena (NPC não entra).</p>
+                  <button type="button" onClick={() => openNew(false)} className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-slate-950">+ Criar meu Cavaleiro</button>
+                </div>
+              )}
+
+              {myLiveArenaMatch && myLiveArenaMatch.status === 'pending' && (
+                <div className="arena-card px-4 py-3 text-center">
+                  {myLiveArenaMatch.toUid === authUid ? (
+                    <>
+                      <div className="text-sm font-extrabold text-amber-200">⚔️ {myLiveArenaMatch.fromName} desafiou você!</div>
+                      <p className="mt-1 text-xs text-slate-300">Melhor de 3 trocas · aceite em até 60s</p>
+                      <div className="mt-3 flex gap-2">
+                        <button type="button" onClick={() => respondArenaChallenge(myLiveArenaMatch, true)}
+                          className="arena-fight-btn flex-1 rounded-xl px-4 py-3 text-sm font-extrabold text-white">⚔️ Aceitar luta</button>
+                        <button type="button" onClick={() => respondArenaChallenge(myLiveArenaMatch, false)}
+                          className="btn-arcano flex-1 rounded-xl px-4 py-3 text-sm font-bold">Recusar</button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-sm font-extrabold text-amber-200">⏳ Desafio enviado para {myLiveArenaMatch.toName}</div>
+                      <p className="mt-1 text-xs text-slate-300">Aguardando ele aceitar (expira em 60s)...</p>
+                      <button type="button" onClick={() => cancelArenaMatch(myLiveArenaMatch)}
+                        className="btn-arcano mt-3 rounded-xl px-4 py-2 text-xs font-bold">Cancelar desafio</button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {myLiveArenaMatch && myLiveArenaMatch.status === 'active' && (() => {
+                const m = myLiveArenaMatch;
+                const iAmFrom = m.fromUid === authUid;
+                const myReady = iAmFrom ? m.readyFrom : m.readyTo;
+                const oppReady = iAmFrom ? m.readyTo : m.readyFrom;
+                const fromChar = chars.find((c) => c.id === m.fromCharId);
+                const toChar = chars.find((c) => c.id === m.toCharId);
+                const plan = arenaAttackPlan(iAmFrom ? fromChar : toChar, m.round);
+                return (
+                  <div className="arena-card px-3 py-3">
+                    <div className="text-center text-sm font-extrabold text-amber-200">
+                      Troca {m.round} · {plan.label}
+                    </div>
+                    <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
+                      {renderArenaFighter(fromChar, m.fromName, m.scoreFrom, m.readyFrom)}
+                      <div className="flex items-center justify-center">
+                        <span className="arena-vs">VS</span>
+                      </div>
+                      {renderArenaFighter(toChar, m.toName, m.scoreTo, m.readyTo)}
+                    </div>
+                    <div className="mt-2 text-center text-xs font-bold text-slate-200">
+                      {myReady && !oppReady ? '✅ Você apertou LUTAR — aguardando o outro...'
+                        : oppReady && !myReady ? '⚔️ O outro já apertou LUTAR — sua vez!'
+                        : 'Os dois apertam o botão e a troca decide.'}
+                    </div>
+                    <button type="button" disabled={myReady} onClick={() => pressArenaFight(m)}
+                      className="arena-fight-btn mt-3 w-full rounded-2xl px-4 py-4 text-xl font-black tracking-wide text-white disabled:opacity-50">
+                      {myReady ? '⏳ AGUARDANDO...' : '⚔️ LUTAR'}
+                    </button>
+                    {renderArenaExchanges(m)}
+                    <div className="mt-2 text-center">
+                      <button type="button" onClick={() => cancelArenaMatch(m, true)}
+                        className="text-[11px] font-bold text-red-300 underline">Desistir da luta</button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {!myLiveArenaMatch && myDoneArenaMatch && (() => {
+                const m = myDoneArenaMatch;
+                const oppUid = m.fromUid === authUid ? m.toUid : m.fromUid;
+                const oppPlayer = arenaOnlinePlayers.find((pl) => pl.uid === oppUid);
+                const fromChar = chars.find((c) => c.id === m.fromCharId);
+                const toChar = chars.find((c) => c.id === m.toCharId);
+                return (
+                  <div className="arena-card px-3 py-3">
+                    <div className="text-center text-base font-extrabold text-amber-200">
+                      {m.winnerUid ? `🏆 ${m.winnerName} venceu por ${m.scoreFrom} × ${m.scoreTo}!` : `🤝 Empate ${m.scoreFrom} × ${m.scoreTo}`}
+                    </div>
+                    <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
+                      {renderArenaFighter(fromChar, m.fromName, m.scoreFrom, false)}
+                      <div className="flex items-center justify-center"><span className="arena-vs">VS</span></div>
+                      {renderArenaFighter(toChar, m.toName, m.scoreTo, false)}
+                    </div>
+                    {renderArenaExchanges(m)}
+                    <p className="mt-2 text-center text-[11px] text-slate-300">Resultado anunciado no chat da sala.</p>
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" disabled={!oppPlayer} onClick={() => challengeArenaPlayer(oppPlayer)}
+                        className="arena-fight-btn flex-1 rounded-xl px-4 py-3 text-sm font-extrabold text-white disabled:opacity-40">
+                        🔁 Revanche{oppPlayer ? '' : ' (ele saiu)'}
+                      </button>
+                      <button type="button" onClick={() => setArenaDismissedId(m.id)}
+                        className="btn-arcano flex-1 rounded-xl px-4 py-3 text-sm font-bold">Fechar resultado</button>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {ownChar && authUid && status !== 'local' && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold text-amber-200">Cavaleiros online na Arena agora</div>
+                  {arenaOnlinePlayers.filter((pl) => pl.uid !== authUid).map((pl) => {
+                    const busy = arenaBusyUid(arenaMatches, pl.uid) || arenaBusyUid(arenaMatches, authUid);
+                    const plChar = chars.find((c) => c.id === pl.charId);
+                    return (
+                      <div key={pl.uid} className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/75 px-3 py-2">
+                        <Face avatar={pl.avatar} size={34} ring={pl.color} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold text-white">{pl.name}</span>
+                          <span className="block text-[11px] text-slate-300">
+                            {pl.armorName === NO_ARMOR ? 'Sem armadura' : `Armadura de ${pl.armorName}`}
+                            {plChar ? ` • ${tierForPoints(totalStats(plChar.attrs))}` : ''}
+                            {' • '}🏆 {Number(arenaWins[pl.charId]) || 0}
+                          </span>
+                          <span className="block text-[11px] font-semibold text-emerald-300">● online na Arena{busy ? ' · ocupado' : ''}</span>
+                        </span>
+                        <button type="button" disabled={busy} onClick={() => challengeArenaPlayer(pl)}
+                          className="arena-fight-btn shrink-0 rounded-xl px-3 py-2.5 text-xs font-extrabold text-white disabled:opacity-40">
+                          Desafiar
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {!arenaOnlinePlayers.some((pl) => pl.uid !== authUid) && (
+                    <div className="rounded-xl border border-slate-700 bg-slate-950/75 px-3 py-3 text-center text-xs text-slate-300">
+                      Ninguém mais na Arena agora. Chame outro jogador para abrir a aba ⚔️ Arena — precisa de dois online.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {arenaMatches.some((m) => m.status === 'active' && m.fromUid !== authUid && m.toUid !== authUid) && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold text-amber-200">Lutas acontecendo</div>
+                  {arenaMatches.filter((m) => m.status === 'active' && m.fromUid !== authUid && m.toUid !== authUid).map((m) => (
+                    <div key={m.id} className="rounded-xl border border-slate-700 bg-slate-950/75 px-3 py-2 text-center text-xs font-bold text-slate-200">
+                      ⚔️ {m.fromName} {m.scoreFrom} × {m.scoreTo} {m.toName} · troca {m.round}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </main>
+        ) : view === 'chat' ? (
           <>
             <main className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3"
               onPointerDown={(e) => { chatTapRef.current = { x: e.clientX, y: e.clientY }; }}

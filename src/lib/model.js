@@ -440,6 +440,10 @@ export const SYSTEM_HELP = [
     body: 'Sentir o cosmo, Ocultar, Mental e Suportar. A dificuldade é da narrativa: o narrador compara o total. Tirar 1 é erro crítico.',
   },
   {
+    title: '⚔️ Arena — Melhor de 3',
+    body: 'Precisa de dois jogadores online na Arena: desafie, o outro aceita e os dois apertam LUTAR. Cada aperto resolve uma troca (os dois atacam e reagem); primeiro a vencer 2 trocas ganha. É treino: não gasta PV/PA/Cosmo da campanha.',
+  },
+  {
     title: '🔔 Notificações',
     body: 'Toque no sino do topo para ativar. Com o app aberto ou minimizado, mensagem nova de outra pessoa avisa no celular; tocar no aviso volta para a sala. Se fechar o app de vez, não avisa.',
   },
@@ -574,4 +578,129 @@ export function charStatus(hp, hpMax) {
   if (pct <= 0.2) return { id: 'sangrando', label: 'Sangrando', icon: '🩸', color: '#ef4444', level: 2 };
   if (pct <= 0.5) return { id: 'machucado', label: 'Machucado', icon: '🤕', color: '#f59e0b', level: 1 };
   return { id: 'saudavel', label: 'Saudável', icon: '💚', color: '#22c55e', level: 0 };
+}
+// Arena de Luta Rápida — Melhor de 3 (dois jogadores online).
+// Cada aperto no botão LUTAR (os dois apertam) resolve UMA troca:
+// os dois atacam e reagem ao mesmo tempo; quem passar mais dano vence
+// a troca. Primeiro a vencer 2 trocas ganha a luta. É treino: usa os
+// atributos/técnicas da ficha, mas não gasta PV/PA/Cosmo da campanha.
+// Troca 1 = Golpe físico (mais fraco); trocas 2+ = técnica de Cosmo
+// (mais forte), como ele definiu para o sistema. Reação automática:
+// Defesa com a armadura (PA cheio de treino) se A >= H, senão Esquiva;
+// sem armadura, só Esquiva. Dado 1 = erro crítico (total 0).
+export const ARENA_CHALLENGE_TTL_MS = 60 * 1000;
+export const ARENA_TARGET_WINS = 2;
+export const ARENA_MAX_EXCHANGES = 5;
+export function arenaAttackPlan(char, round = 1) {
+  const attrs = normalizeAttrs(char?.attrs);
+  const specials = Array.isArray(char?.specials) && char.specials.length ? char.specials : ['Golpe Especial'];
+  if (round <= 1) return { kind: 'golpe', label: '⚔️ Golpe', bonus: attrs.F };
+  const index = Math.min(round - 2, specials.length - 1, 1);
+  return { kind: 'especial', label: `✦ ${specials[index]}`, bonus: attrs.C + index + 2 };
+}
+export function arenaReactionPlan(char) {
+  const attrs = normalizeAttrs(char?.attrs);
+  const hasArmor = char?.armorName !== NO_ARMOR && Number(char?.armorMax) > 0;
+  if (hasArmor && attrs.A >= attrs.H) return { kind: 'defesa', label: '🛡️ Defesa', bonus: attrs.A };
+  return { kind: 'esquiva', label: '💨 Esquiva', bonus: attrs.H };
+}
+const arenaSide = (char, round, atkDie, reactDie) => {
+  const atk = arenaAttackPlan(char, round);
+  const react = arenaReactionPlan(char);
+  return {
+    label: atk.label, reactLabel: react.label, reactKind: react.kind,
+    atkDie, atkTotal: atkDie === 1 || atk.bonus <= 0 ? 0 : atkDie + atk.bonus,
+    reactDie, reactTotal: reactDie === 1 || react.bonus <= 0 ? 0 : reactDie + react.bonus,
+  };
+};
+export function resolveArenaExchange(fromChar, toChar, round, dice = {}) {
+  const from = arenaSide(fromChar, round, dice.fromAtk, dice.fromReact);
+  const to = arenaSide(toChar, round, dice.toAtk, dice.toReact);
+  const fromDamage = Math.max(0, from.atkTotal - to.reactTotal);
+  const toDamage = Math.max(0, to.atkTotal - from.reactTotal);
+  let winner = 'draw';
+  if (fromDamage !== toDamage) winner = fromDamage > toDamage ? 'from' : 'to';
+  else if (from.atkTotal !== to.atkTotal) winner = from.atkTotal > to.atkTotal ? 'from' : 'to';
+  return {
+    round,
+    fromLabel: from.label, fromAtkDie: from.atkDie, fromAtkTotal: from.atkTotal,
+    fromReactKind: from.reactKind, fromReactLabel: from.reactLabel,
+    fromReactDie: from.reactDie, fromReactTotal: from.reactTotal, fromDamage,
+    toLabel: to.label, toAtkDie: to.atkDie, toAtkTotal: to.atkTotal,
+    toReactKind: to.reactKind, toReactLabel: to.reactLabel,
+    toReactDie: to.reactDie, toReactTotal: to.reactTotal, toDamage,
+    winner,
+  };
+}
+// Aplica a troca ao placar. Empate não pontua e a luta segue (troca
+// extra) até alguém fazer 2 ou bater o teto de trocas; no teto, quem
+// tiver mais trocas vence e placar igual é empate.
+export function applyArenaExchange(match, exchange) {
+  const scoreFrom = (Number(match?.scoreFrom) || 0) + (exchange.winner === 'from' ? 1 : 0);
+  const scoreTo = (Number(match?.scoreTo) || 0) + (exchange.winner === 'to' ? 1 : 0);
+  const exchanges = { ...(match?.exchanges || {}) };
+  exchanges[String(Object.keys(exchanges).length)] = exchange;
+  const played = Object.keys(exchanges).length;
+  const done = scoreFrom >= ARENA_TARGET_WINS || scoreTo >= ARENA_TARGET_WINS || played >= ARENA_MAX_EXCHANGES;
+  const next = {
+    ...match, scoreFrom, scoreTo, exchanges,
+    round: played + 1, readyFrom: false, readyTo: false,
+    status: done ? 'done' : 'active', updatedAt: Date.now(),
+  };
+  if (done) {
+    if (scoreFrom > scoreTo) {
+      next.winnerUid = match.fromUid; next.winnerCharId = match.fromCharId; next.winnerName = match.fromName;
+    } else if (scoreTo > scoreFrom) {
+      next.winnerUid = match.toUid; next.winnerCharId = match.toCharId; next.winnerName = match.toName;
+    } else {
+      next.winnerUid = ''; next.winnerCharId = ''; next.winnerName = 'Empate';
+    }
+  }
+  return next;
+}
+export function normalizeArenaPlayer(p, uidKey = '') {
+  if (!p || typeof p !== 'object') return null;
+  return {
+    uid: String(uidKey || p.uid || '').slice(0, 64),
+    charId: String(p.charId || '').slice(0, 64),
+    name: String(p.name || 'Cavaleiro').slice(0, LIMITS.name),
+    avatar: ALLOWED_AVATARS.includes(p.avatar) ? p.avatar : AVATAR_FACES[0],
+    armorName: ARMOR_NAMES.includes(p.armorName) ? p.armorName : ALL_ARMORS[0].name,
+    color: ALLOWED_MSG_COLORS.includes(p.color) ? p.color : '#f5d487',
+    at: Number(p.at) || 0,
+    sessionId: String(p.sessionId || '').slice(0, 64),
+  };
+}
+export function normalizeArenaMatch(m, idKey = '') {
+  if (!m || typeof m !== 'object') return null;
+  const exchanges = toArray(m.exchanges)
+    .filter((e) => e && typeof e === 'object')
+    .sort((a, b) => (Number(a.round) || 0) - (Number(b.round) || 0));
+  return {
+    id: String(idKey || m.id || '').slice(0, 64),
+    fromUid: String(m.fromUid || '').slice(0, 64), toUid: String(m.toUid || '').slice(0, 64),
+    fromCharId: String(m.fromCharId || '').slice(0, 64), toCharId: String(m.toCharId || '').slice(0, 64),
+    fromName: String(m.fromName || 'Cavaleiro').slice(0, LIMITS.name),
+    toName: String(m.toName || 'Cavaleiro').slice(0, LIMITS.name),
+    status: ['pending', 'active', 'done', 'declined', 'cancelled'].includes(m.status) ? m.status : 'pending',
+    createdAt: Number(m.createdAt) || 0, expiresAt: Number(m.expiresAt) || 0,
+    acceptedAt: Number(m.acceptedAt) || 0, updatedAt: Number(m.updatedAt) || 0,
+    scoreFrom: clamp(Math.trunc(Number(m.scoreFrom) || 0), 0, ARENA_TARGET_WINS),
+    scoreTo: clamp(Math.trunc(Number(m.scoreTo) || 0), 0, ARENA_TARGET_WINS),
+    round: clamp(Math.trunc(Number(m.round) || 1), 1, ARENA_MAX_EXCHANGES + 1),
+    readyFrom: Boolean(m.readyFrom), readyTo: Boolean(m.readyTo),
+    exchanges,
+    winnerUid: String(m.winnerUid || '').slice(0, 64),
+    winnerCharId: String(m.winnerCharId || '').slice(0, 64),
+    winnerName: String(m.winnerName || '').slice(0, LIMITS.name),
+    announced: Boolean(m.announced), counted: Boolean(m.counted),
+  };
+}
+export const arenaMatchExpired = (m, now = Date.now()) =>
+  Boolean(m && m.status === 'pending' && m.expiresAt && now > m.expiresAt);
+// Ocupado = já está num desafio pendente (não expirado) ou luta ativa.
+export function arenaBusyUid(matches, uidValue, now = Date.now()) {
+  return (Array.isArray(matches) ? matches : []).some((m) => m
+    && (m.fromUid === uidValue || m.toUid === uidValue)
+    && (m.status === 'active' || (m.status === 'pending' && !arenaMatchExpired(m, now))));
 }
