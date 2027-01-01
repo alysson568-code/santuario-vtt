@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
 import {
   ALLOWED_AVATARS, FACE_IDS, FEMALE_FACES, MALE_FACES, NPC_FACES, NPC_FEMALE_FACES, NPC_MALE_FACES,
-  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
+  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
 } from '../src/lib/model.js';
@@ -403,4 +403,38 @@ test('rosto do sistema: exclusivo das boas-vindas/dúvidas, não selecionável',
   for (const trecho of ['10 pontos', 'PV = V×5', 'PA = R×3', 'Golpe', 'Especial', 'Defesa usa a armadura', 'sempre perde 1 PA', 'Esquiva é tudo ou nada', 'Sentir o cosmo', 'erro crítico']) {
     assert.ok(ajuda.includes(trecho), trecho);
   }
+});
+
+
+test('notificações opção 1: fora de foco avisa, agrupado, sem spam da própria', () => {
+  const base = { uid: 'eu', playerId: 'p-eu', roomCode: 'SANT01', enabled: true, permission: 'granted', visibilityState: 'hidden', hasFocus: false };
+  const outra = normalizeMsg({ id: 'm1', author: 'Shiryu', authorUid: 'outro', ownerId: 'p-outro', kind: 'chat', text: 'Ancião, senti um cosmo estranho na colina!' });
+  const n = notificationForMessages([outra], base);
+  assert.match(n.title, /Shiryu · SANT01/);
+  assert.match(n.body, /cosmo estranho/);
+  assert.equal(n.tag, 'santuario-SANT01');
+  assert.equal(n.url, '/?room=SANT01');
+  // em primeiro plano não avisa (já está vendo o chat)
+  assert.equal(notificationForMessages([outra], { ...base, visibilityState: 'visible', hasFocus: true }), null);
+  // visível mas sem foco (outra janela na frente) avisa
+  assert.ok(notificationForMessages([outra], { ...base, visibilityState: 'visible', hasFocus: false }));
+  // desligado ou sem permissão não avisa
+  assert.equal(notificationForMessages([outra], { ...base, enabled: false }), null);
+  assert.equal(notificationForMessages([outra], { ...base, permission: 'default' }), null);
+  assert.equal(notificationForMessages([outra], { ...base, permission: 'denied' }), null);
+  // própria mensagem (uid ou playerId legado), limpar tela e temporária não avisam
+  assert.equal(notificationForMessages([{ ...outra, authorUid: 'eu' }], base), null);
+  assert.equal(notificationForMessages([{ ...outra, authorUid: null, ownerId: 'p-eu' }], base), null);
+  assert.equal(notificationForMessages([{ ...outra, kind: 'clear' }], base), null);
+  assert.equal(notificationForMessages([{ ...outra, text: '[TEMP:60] dica' }], base), null);
+  // várias de uma vez: um aviso agrupado com a última
+  const segunda = normalizeMsg({ id: 'm2', author: 'Ancião de Rodório', authorUid: 'gm', kind: 'narrate', text: '[IMG:Belerofonte] Uma silhueta surge entre as árvores.' });
+  const grupo = notificationForMessages([outra, segunda], base);
+  assert.match(grupo.title, /2 mensagens novas/);
+  assert.match(grupo.body, /Ancião de Rodório: 🖼️ imagem Uma silhueta/);
+  assert.equal(grupo.count, 2);
+  // ajuda explica o limite honesto (app fechado não avisa)
+  const ajuda = SYSTEM_HELP.map((i) => `${i.title} ${i.body}`).join('\n');
+  assert.ok(ajuda.includes('🔔 Notificações'));
+  assert.ok(ajuda.includes('fechar o app de vez, não avisa'));
 });

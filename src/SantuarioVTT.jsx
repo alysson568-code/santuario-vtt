@@ -18,7 +18,7 @@ import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
-  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, parseImgCard, pick, randomName,
+  mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId, shouldShowWelcome, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   totalStats, uid, validateChar, validateMsg,
@@ -393,6 +393,14 @@ export default function SantuarioVTT() {
   const [msgs, setMsgs] = useState([]);
   const [, setTempTick] = useState(0);
   const [soundOn, setSoundOn] = useState(soundEnabled());
+  const [notifPermission, setNotifPermission] = useState(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
+  const [notifOn, setNotifOn] = useState(() => {
+    try {
+      const saved = localStorage.getItem('santuario_vtt_notifications');
+      if (saved !== null) return saved === '1';
+    } catch { /* sem storage */ }
+    return typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  });
   const [sceneId, setSceneId] = useState('santuario');
   const [activeId, setActiveId] = useState('');
   const [status, setStatus] = useState('conectando'); // online|offline|local|erro
@@ -434,7 +442,7 @@ export default function SantuarioVTT() {
   useEffect(() => { charsRef.current = chars; }, [chars]);
   useEffect(() => { gmRef.current = gm; }, [gm]);
   // Trocar de sala zera o baseline: PA já 0 na sala nova não dispara.
-  useEffect(() => { prevCharsRef.current = null; setShatteredQueue([]); setCharsLoaded(false); setWelcomeVisible(false); welcomeCheckedRef.current = false; }, [roomCode]);
+  useEffect(() => { prevCharsRef.current = null; lastMsgIdRef.current = null; setShatteredQueue([]); setCharsLoaded(false); setWelcomeVisible(false); welcomeCheckedRef.current = false; }, [roomCode]);
   // Armadura despedaçada: detecta a transição PA >0 -> 0 ao sincronizar,
   // em qualquer sessão (quem apanhou, GM e os outros jogadores veem).
   useEffect(() => {
@@ -521,6 +529,57 @@ export default function SantuarioVTT() {
     noticeTimer.current = setTimeout(() => setNotice(''), 5000);
   };
   const roomRef = (path = '') => ref(firebase.db, `rooms/${roomCode}${path ? `/${path}` : ''}`);
+  // Notificação do aparelho (app aberto/minimizado): usa o service
+  // worker quando existe (Android/PWA exige), senão Notification direta.
+  const showDeviceNotification = async ({ title, body, tag, url }) => {
+    const options = {
+      body, tag, renotify: true, icon: '/icon.svg?v=templo', badge: '/icon.svg?v=templo',
+      vibrate: soundOn ? [80, 40, 80] : undefined, silent: !soundOn,
+      data: { url: url || `/?room=${encodeURIComponent(roomCode)}` },
+    };
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg?.showNotification) { await reg.showNotification(title, options); return true; }
+      }
+    } catch { /* tenta o caminho direto abaixo */ }
+    try {
+      const n = new Notification(title, options);
+      n.onclick = () => { try { window.focus(); } catch { /* ok */ } n.close(); };
+      return true;
+    } catch { return false; }
+  };
+  const toggleNotifications = async () => {
+    if (typeof Notification === 'undefined') {
+      showNotice('Este navegador não suporta notificações. Instale o app pelo Chrome ⋮ → “Instalar aplicativo”.');
+      return;
+    }
+    if (notifOn && Notification.permission === 'granted') {
+      setNotifOn(false);
+      try { localStorage.setItem('santuario_vtt_notifications', '0'); } catch { /* ok */ }
+      showNotice('🔕 Notificações desligadas neste aparelho.');
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission === 'default') {
+      try { permission = await Notification.requestPermission(); } catch { permission = Notification.permission; }
+      setNotifPermission(permission);
+    }
+    if (permission === 'denied') {
+      showNotice('🔕 Notificações bloqueadas no navegador. Libere nas configurações do site/app e toque no sino de novo.');
+      return;
+    }
+    if (permission !== 'granted') return;
+    setNotifPermission('granted');
+    setNotifOn(true);
+    try { localStorage.setItem('santuario_vtt_notifications', '1'); } catch { /* ok */ }
+    showNotice('🔔 Notificações ativadas: com o app aberto ou minimizado, mensagem nova avisa aqui.');
+    showDeviceNotification({
+      title: `✦ Guerra Santa · ${roomCode}`,
+      body: 'Notificações ativadas neste aparelho. Toque para voltar à sala.',
+      tag: `santuario-${roomCode}`, url: `/?room=${encodeURIComponent(roomCode)}`,
+    });
+  };
 
   // --- Modo local (fallback gracioso): Firebase ainda não ativado no
   // console, sem rede ou sem permissão => joga neste aparelho. ---
@@ -609,13 +668,24 @@ export default function SantuarioVTT() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebase, authUid, roomCode, msgLimit]);
 
-  // Som das mensagens dos outros (primeira carga não toca).
+  // Som + notificação das mensagens dos outros (primeira carga não
+  // toca nem avisa: só vira baseline). Notificação só fora de primeiro
+  // plano, agrupada por sala; som segue o liga/desliga existente.
   useEffect(() => {
     const last = msgs[msgs.length - 1];
     if (!last) return;
     if (lastMsgIdRef.current === null) { lastMsgIdRef.current = last.id; return; }
     if (last.id === lastMsgIdRef.current) return;
+    const idx = msgs.findIndex((m) => m.id === lastMsgIdRef.current);
+    const fresh = idx >= 0 ? msgs.slice(idx + 1) : [last];
     lastMsgIdRef.current = last.id;
+    const notif = notificationForMessages(fresh, {
+      uid: authUid, playerId, roomCode, enabled: notifOn,
+      permission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+      visibilityState: document.visibilityState,
+      hasFocus: typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+    });
+    if (notif) showDeviceNotification(notif);
     if ((authUid && last.authorUid === authUid) || last.ownerId === playerId) return;
     if (last.kind === 'crit') sfx.crit();
     else if (last.kind === 'dead') sfx.death();
@@ -624,7 +694,8 @@ export default function SantuarioVTT() {
     else if (last.kind === 'zero') sfx.alert();
     // kind 'armor': quem avisa é a figura da armadura despedaçada (sfx.crit)
     else if (last.kind === 'chat') sfx.pop();
-  }, [msgs, authUid, playerId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs, authUid, playerId, roomCode, notifOn, soundOn]);
 
   // NPC oculto: só GM vê (chip/lista) até revelar. Painel só abre para
   // o dono da ficha e para o GM; jogador comum só vê os chips (nome/PV).
@@ -1138,6 +1209,10 @@ export default function SantuarioVTT() {
             <div className="flex flex-wrap items-center gap-1.5">
               <button type="button" onClick={() => setSystemHelpVisible(true)} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Dúvidas do sistema" aria-label="Dúvidas do sistema">❓</button>
               <button type="button" onClick={() => setSoundOn(setSoundEnabled(!soundOn))} className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Sons e vibração">{soundOn ? '🔊' : '🔇'}</button>
+              <button type="button" onClick={toggleNotifications} aria-pressed={notifOn && notifPermission === 'granted'}
+                className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold"
+                title={notifOn && notifPermission === 'granted' ? 'Notificações ativadas — toque para desligar' : 'Ativar notificações de mensagens'}
+                aria-label={notifOn && notifPermission === 'granted' ? 'Notificações ativadas, toque para desligar' : 'Ativar notificações de mensagens'}>{notifOn && notifPermission === 'granted' ? '🔔' : '🔕'}</button>
               <a href={shareLink} target="_blank" rel="noreferrer" className="btn-arcano rounded-lg px-2 py-1.5 text-xs font-bold" title="Compartilhar no WhatsApp"><Share2 className="h-3.5 w-3.5" /></a>
               <button type="button" onClick={() => openNew(false)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-extrabold text-slate-950"><Plus className="inline h-3.5 w-3.5" /> Novo</button>
               {gm && <button type="button" onClick={() => openNew(true)} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold" title="Criar NPC (narrador)">+ NPC</button>}

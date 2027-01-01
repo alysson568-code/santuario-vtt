@@ -440,6 +440,10 @@ export const SYSTEM_HELP = [
     body: 'Sentir o cosmo, Ocultar, Mental e Suportar. A dificuldade é da narrativa: o narrador compara o total. Tirar 1 é erro crítico.',
   },
   {
+    title: '🔔 Notificações',
+    body: 'Toque no sino do topo para ativar. Com o app aberto ou minimizado, mensagem nova de outra pessoa avisa no celular; tocar no aviso volta para a sala. Se fechar o app de vez, não avisa.',
+  },
+  {
     title: '👁️ Olhar de perto',
     body: 'Toque num chip do topo para ampliar rosto e armadura, na tag da armadura para vê-la grande e no fundo do chat para espiar o cenário.',
   },
@@ -462,6 +466,40 @@ export function welcomeState(chars, { uid: authUid, playerId, installed = false 
     hasSheet: false, char: null, installTip, guideAvatar: SYSTEM_FACE_ID, guideIntro: GUIDE_INTRO,
     title: '✦ Bem-vindo ao Santuário!',
     body: 'Você ainda não tem ficha nesta sala. Toque em “Criar minha ficha”, escolha rosto e armadura e aguarde a narração.',
+  };
+}
+// Notificações (opção 1): com o app aberto/minimizado, mensagem nova
+// de OUTRA pessoa avisa no celular quando o jogo não está em primeiro
+// plano. Sem servidor/push: se fechar o app de vez, não avisa. A mesma
+// tag por sala agrupa/substitui o aviso anterior (sem empilhar spam).
+export function notificationForMessages(messages, {
+  uid: authUid, playerId, roomCode = 'SANT01', enabled = false,
+  permission = 'default', visibilityState = 'visible', hasFocus = true,
+} = {}) {
+  if (!enabled || permission !== 'granted') return null;
+  if (visibilityState === 'visible' && hasFocus) return null;
+  const eligible = (Array.isArray(messages) ? messages : []).filter((m) => {
+    if (!m || m.kind === 'clear') return false;
+    if (/^\[TEMP:/i.test(String(m.text || '').trim())) return false;
+    if (authUid && m.authorUid === authUid) return false;
+    if (playerId && m.ownerId === playerId) return false;
+    return true;
+  });
+  if (!eligible.length) return null;
+  const last = eligible[eligible.length - 1];
+  const clean = String(last.text || '')
+    .replace(/\[IMG:[^\]]+\]/gi, '🖼️ imagem')
+    .replace(/\s+/g, ' ').trim();
+  const trecho = clean.length > 120 ? `${clean.slice(0, 117)}…` : clean;
+  const room = String(roomCode || 'SANT01').toUpperCase();
+  return {
+    title: eligible.length > 1
+      ? `✦ Guerra Santa · ${room} — ${eligible.length} mensagens novas`
+      : `✦ ${last.author || 'Mensagem nova'} · ${room}`,
+    body: eligible.length > 1 ? `${last.author || 'Alguém'}: ${trecho}` : trecho,
+    tag: `santuario-${room}`,
+    url: `/?room=${encodeURIComponent(room)}`,
+    count: eligible.length,
   };
 }
 // Armadura despedaçada: transição de PA >0 para 0 da MESMA armadura,
