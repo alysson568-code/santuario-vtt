@@ -19,7 +19,7 @@ import {
   MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId, shouldShowWelcome, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
+  resolveArmorByImgId, resolveSceneByImgId, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -410,6 +410,7 @@ export default function SantuarioVTT() {
   const [syncError, setSyncError] = useState('');
   const [presenceCount, setPresenceCount] = useState(0);
   const [charsLoaded, setCharsLoaded] = useState(false); // fichas já sincronizaram?
+  const [charsLoadedRoom, setCharsLoadedRoom] = useState(''); // de qual sala são as fichas carregadas
   const [welcomeVisible, setWelcomeVisible] = useState(false);
   const [systemHelpVisible, setSystemHelpVisible] = useState(false);
   const [msgLimit, setMsgLimit] = useState(MSG_PAGE_SIZE);
@@ -447,11 +448,12 @@ export default function SantuarioVTT() {
   const prevCharsRef = useRef(null); // null = ainda sem baseline (1ª carga não dispara)
   const gmRef = useRef(false);
   const welcomeCheckedRef = useRef(false);
+  const entryNoticeCheckedRef = useRef(false); // aviso de entrada já avaliado nesta sala
   const arenaSeenRef = useRef({ exchanges: {}, incoming: new Set(), baseline: false });
   useEffect(() => { charsRef.current = chars; }, [chars]);
   useEffect(() => { gmRef.current = gm; }, [gm]);
   // Trocar de sala zera o baseline: PA já 0 na sala nova não dispara.
-  useEffect(() => { prevCharsRef.current = null; lastMsgIdRef.current = null; setShatteredQueue([]); setCharsLoaded(false); setWelcomeVisible(false); welcomeCheckedRef.current = false; }, [roomCode]);
+  useEffect(() => { prevCharsRef.current = null; lastMsgIdRef.current = null; setShatteredQueue([]); setCharsLoaded(false); setWelcomeVisible(false); welcomeCheckedRef.current = false; entryNoticeCheckedRef.current = false; }, [roomCode]);
   // Armadura despedaçada: detecta a transição PA >0 -> 0 ao sincronizar,
   // em qualquer sessão (quem apanhou, GM e os outros jogadores veem).
   useEffect(() => {
@@ -509,7 +511,16 @@ export default function SantuarioVTT() {
     if (e.target.closest('button, a, input, select, textarea, .wa-bubble-me, .wa-bubble-other, .roll-card, .narrate-card, .welcome-card, .tag-ouro')) return;
     openScenePeek();
   };
-  useEffect(() => { const t = setInterval(() => setTempTick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
+  // Mensagem temporária some na hora certa: enquanto houver uma viva,
+// reavalia a cada 250ms (o aviso de entrada dura só 2s).
+  useEffect(() => {
+    if (!msgs.some((m) => isTempMessageVisible(m))) return undefined;
+    const t = setInterval(() => {
+      setTempTick((n) => n + 1);
+      if (!msgs.some((m) => isTempMessageVisible(m))) clearInterval(t);
+    }, 250);
+    return () => clearInterval(t);
+  }, [msgs]);
   // Boas-vindas ao acessar: só depois que as fichas carregaram (para
   // saber se já tem ficha) e no máximo 1x a cada 30 min por sala neste
   // aparelho. É cartão local de quem entrou — não posta no chat.
@@ -523,6 +534,22 @@ export default function SantuarioVTT() {
     try { localStorage.setItem(key, String(Date.now())); } catch { /* sem storage */ }
     setWelcomeVisible(true);
   }, [charsLoaded, roomCode]);
+  // Aviso de entrada: ao sincronizar na sala, posta a mensagem
+  // temporária de 2s (cosmo diferente sem ficha / cosmo do personagem
+  // com ficha). Só online e 1x a cada 60s por sala neste aparelho:
+  // recarregar/reconectar/outra aba não faz spam na mesa.
+  useEffect(() => {
+    if (!charsLoaded || charsLoadedRoom !== roomCode || entryNoticeCheckedRef.current) return;
+    entryNoticeCheckedRef.current = true;
+    if (localRef.current || !authUid) return;
+    const key = `santuario_vtt_entry_notice_${roomCode}`;
+    let last = 0;
+    try { last = Number(localStorage.getItem(key)) || 0; } catch { /* sem storage */ }
+    if (!shouldPostEntryNotice({ loaded: true, online: true, lastPostedAt: last })) return;
+    try { localStorage.setItem(key, String(Date.now())); } catch { /* sem storage */ }
+    systemMsg(entryNoticeText(charsRef.current, { uid: authUid, playerId }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [charsLoaded, charsLoadedRoom, authUid, playerId, roomCode]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs.length, view]);
 
   const firebase = useMemo(() => {
@@ -604,7 +631,7 @@ export default function SantuarioVTT() {
     setSceneId(saved?.sceneId || 'santuario');
     setGmPinHash(saved?.gmPinHash || '');
     setActiveId((cur) => cur || localChars.find((c) => isOwnChar(c, { playerId }))?.id || '');
-    setCharsLoaded(true);
+    setCharsLoaded(true); setCharsLoadedRoom(roomCode);
   };
   const persistLocal = (next = {}) => {
     if (!localRef.current) return;
@@ -648,7 +675,7 @@ export default function SantuarioVTT() {
       setActiveId((cur) => (merged.some((c) => c.id === cur) ? cur
         : merged.find((c) => isOwnChar(c, { uid: authUid, playerId }))?.id || ''));
     };
-    unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); setCharsLoaded(true); }, onErr));
+    unsubs.push(onValue(roomRef('characters'), (snap) => { slicesRef.current.charMap = snap.val() || {}; recomputeChars(); setCharsLoaded(true); setCharsLoadedRoom(roomCode); }, onErr));
     unsubs.push(onValue(roomRef('deletedCharacters'), (snap) => { slicesRef.current.deleted = snap.val() || {}; recomputeChars(); }, onErr));
     unsubs.push(onValue(roomRef('sceneId'), (snap) => { if (snap.val()) setSceneId(snap.val()); }, onErr));
     unsubs.push(onValue(roomRef('gmPinHash'), (snap) => setGmPinHash(snap.val() || ''), onErr));
@@ -1246,8 +1273,7 @@ export default function SantuarioVTT() {
     // Mensagem temporária [TEMP:segundos]
     const temp = m.text.match(/^\[TEMP:(\d+)\]\s*/);
     if (temp) {
-      const ttl = clamp(Number(temp[1]) || 60, 5, 600) * 1000;
-      if (Date.now() - (m.createdAt || m.ts) > ttl) return null;
+      if (!isTempMessageVisible(m)) return null;
       return (
         <div key={m.id} className="flex justify-center">
           <div className="narrate-card max-w-[92%] px-4 py-2 text-center text-sm text-amber-100">{m.text.replace(temp[0], '')}</div>

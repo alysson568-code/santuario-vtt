@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
 import {
   ALLOWED_AVATARS, FACE_IDS, FEMALE_FACES, MALE_FACES, NPC_FACES, NPC_FEMALE_FACES, NPC_MALE_FACES,
-  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
+  allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, entryNoticeText, shouldPostEntryNotice, ENTRY_NOTICE_COOLDOWN_MS, ENTRY_NOTICE_TTL_SECONDS, tempMessageTtlMs, isTempMessageVisible, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -381,6 +381,42 @@ test('boas-vindas ao acessar: ficha conferida, criar/instalar, sem spam', () => 
   const wLivre = welcomeState([livre], { playerId: 'p2' });
   assert.match(wLivre.body, /sem armadura, só com o próprio cosmo/);
   assert.ok(!wLivre.body.includes('Armadura de Sem armadura'));
+});
+
+test('aviso de entrada: temporário de 2s, sem/com ficha, sem spam', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(ENTRY_NOTICE_TTL_SECONDS, 2);
+  // só depois de sincronizar e online; primeira entrada avisa
+  assert.equal(shouldPostEntryNotice({ loaded: false, online: true, now }), false);
+  assert.equal(shouldPostEntryNotice({ loaded: true, online: false, now }), false);
+  assert.equal(shouldPostEntryNotice({ loaded: true, online: true, lastPostedAt: 0, now }), true);
+  // recarregar/reconectar/outra aba em seguida não repete
+  assert.equal(shouldPostEntryNotice({ loaded: true, online: true, lastPostedAt: now - 1000, now }), false);
+  assert.equal(shouldPostEntryNotice({ loaded: true, online: true, lastPostedAt: now - ENTRY_NOTICE_COOLDOWN_MS + 1, now }), false);
+  // voltar depois do anti-spam avisa de novo
+  assert.equal(shouldPostEntryNotice({ loaded: true, online: true, lastPostedAt: now - ENTRY_NOTICE_COOLDOWN_MS, now }), true);
+
+  const shiryu = normalizeChar({ name: 'Shiryu', armorName: 'Dragão', ownerUid: 'uid-1', ownerId: 'p1' });
+  const npc = normalizeChar({ name: 'Ancião de Rodório', armorName: 'Sem armadura', isNpc: true, avatar: 'c42', ownerUid: 'uid-9' });
+  // sem ficha própria: cosmo diferente (NPC/alheia não conta)
+  assert.equal(entryNoticeText([npc, shiryu], { uid: 'uid-9', playerId: 'p9' }),
+    '[TEMP:2] ✦ Um cosmo diferente acabou de chegar...');
+  // com ficha própria (uid ou playerId legado): anuncia o personagem
+  for (const quem of [{ uid: 'uid-1' }, { playerId: 'p1' }]) {
+    assert.equal(entryNoticeText([npc, shiryu], quem),
+      '[TEMP:2] ✦ O cosmo de Shiryu acabou de chegar ao Santuário.');
+  }
+  // TTL de 2s é respeitado de verdade (antes o mínimo era 5s)
+  assert.equal(tempMessageTtlMs('[TEMP:2] aviso'), 2000);
+  assert.equal(tempMessageTtlMs('mensagem comum'), null);
+  const msg = { text: '[TEMP:2] aviso', createdAt: now };
+  assert.equal(isTempMessageVisible(msg, now + 1999), true);
+  assert.equal(isTempMessageVisible(msg, now + 2001), false);
+  // temporária não vira notificação no celular
+  assert.equal(notificationForMessages(
+    [normalizeMsg({ author: 'Santuário', authorUid: 'outro', kind: 'system', text: entryNoticeText([], {}) })],
+    { uid: 'eu', playerId: 'p-eu', enabled: true, permission: 'granted', visibilityState: 'hidden', hasFocus: false },
+  ), null);
 });
 
 test('rosto do sistema: exclusivo das boas-vindas/dúvidas, não selecionável', () => {

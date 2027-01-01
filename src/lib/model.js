@@ -420,6 +420,38 @@ export function shouldShowWelcome({ loaded = false, lastShownAt = 0, now = Date.
   if (!last) return true;
   return now - last >= WELCOME_COOLDOWN_MS;
 }
+// Aviso de entrada na sala: quem acabou de entrar posta UMA mensagem
+// temporária de 2s para a mesa sentir o cosmo chegando. Sem ficha é um
+// cosmo diferente (ainda desconhecido); com ficha, anuncia o nome.
+// Anti-spam: no máximo 1 aviso a cada 60s por sala neste aparelho —
+// recarregar a página, reconectar ou abrir outra aba logo em seguida
+// não repete; voltar de verdade depois disso avisa de novo.
+export const ENTRY_NOTICE_TTL_SECONDS = 2;
+export const ENTRY_NOTICE_COOLDOWN_MS = 60 * 1000;
+export function shouldPostEntryNotice({ loaded = false, online = false, lastPostedAt = 0, now = Date.now() } = {}) {
+  if (!loaded || !online) return false;
+  const last = Number(lastPostedAt) || 0;
+  if (!last) return true;
+  return now - last >= ENTRY_NOTICE_COOLDOWN_MS;
+}
+export function entryNoticeText(chars, { uid: authUid, playerId } = {}) {
+  const own = (Array.isArray(chars) ? chars : []).find((c) => isOwnChar(c, { uid: authUid, playerId })) || null;
+  return own
+    ? `[TEMP:${ENTRY_NOTICE_TTL_SECONDS}] ✦ O cosmo de ${own.name} acabou de chegar ao Santuário.`
+    : `[TEMP:${ENTRY_NOTICE_TTL_SECONDS}] ✦ Um cosmo diferente acabou de chegar...`;
+}
+// TTL de mensagem temporária [TEMP:segundos]: aceita a partir de 1s
+// (o aviso de entrada usa 2s) e no máximo 600s.
+export function tempMessageTtlMs(text) {
+  const m = String(text || '').match(/^\[TEMP:(\d+)\]\s*/);
+  if (!m) return null;
+  return clamp(Number(m[1]) || 60, 1, 600) * 1000;
+}
+export function isTempMessageVisible(msg, now = Date.now()) {
+  const ttl = tempMessageTtlMs(msg?.text);
+  if (ttl === null) return false;
+  return now - (Number(msg.createdAt || msg.ts) || 0) <= ttl;
+}
 // Dúvidas do sistema: guia rápido local, apresentado pelo rosto
 // exclusivo do sistema. Só explica — não posta nada no chat.
 export const SYSTEM_HELP = [
