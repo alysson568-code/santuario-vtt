@@ -286,6 +286,9 @@
               "$other": {
                 ".validate": false
               }
+            },
+            "diceSkin": {
+              ".validate": "newData.isString() && (newData.val() === 'agua' || newData.val() === 'raio' || newData.val() === 'gelo' || newData.val() === 'fogo' || newData.val() === 'cosmico' || newData.val() === 'correntes' || newData.val() === 'pedra' || newData.val() === 'fera' || newData.val() === 'musical' || newData.val() === 'vento')"
             }
           }
         },
@@ -360,6 +363,9 @@
             },
             "ts": {
               ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "diceSkin": {
+              ".validate": "newData.isString() && (newData.val() === 'agua' || newData.val() === 'raio' || newData.val() === 'gelo' || newData.val() === 'fogo' || newData.val() === 'cosmico' || newData.val() === 'correntes' || newData.val() === 'pedra' || newData.val() === 'fera' || newData.val() === 'musical' || newData.val() === 'vento')"
             }
           },
           ".indexOn": [
