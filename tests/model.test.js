@@ -8,11 +8,26 @@ import {
   totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
   APP_VERSION, sceneById, sceneLocalText, sceneLocalMessageText, readingTimeSeconds, LOCAL_MESSAGE_MIN_SECONDS, LOCAL_MESSAGE_MAX_SECONDS,
-  CLEAR_MESSAGE_TTL_SECONDS, clearMessageText, isClearNoticeVisible,
+  CLEAR_MESSAGE_TTL_SECONDS, clearMessageText, isClearNoticeVisible, faceExpressionForRoll,
 } from '../src/lib/model.js';
 
 test('versão do jogo exibida no topo', () => {
-  assert.equal(APP_VERSION, '2.5');
+  assert.equal(APP_VERSION, '2.6');
+});
+
+test('cara de bravo só ao atacar saudável (Golpe/Especial, inclusive crítico)', () => {
+  assert.equal(faceExpressionForRoll('⚔️ Golpe: avança\n8 PONTOS', 'roll', 'saudavel'), 'bravo');
+  assert.equal(faceExpressionForRoll('✦ Meteoro de Pégaso\n9 PONTOS', 'spell', 'saudavel'), 'bravo');
+  assert.equal(faceExpressionForRoll('⚔️ Golpe: avança\n❌ ERRO CRÍTICO ❌\n0 PONTOS', 'crit', 'saudavel'), 'bravo');
+  assert.equal(faceExpressionForRoll('✦ Meteoro de Pégaso\n❌ ERRO CRÍTICO ❌\n0 PONTOS', 'crit', null), 'bravo');
+  assert.equal(faceExpressionForRoll('🛡️ Defesa: bloqueia\n7 PONTOS', 'roll', 'saudavel'), null);
+  assert.equal(faceExpressionForRoll('💨 Esquiva: salta\n7 PONTOS', 'roll', 'saudavel'), null);
+  assert.equal(faceExpressionForRoll('👁️ Sentir o cosmo\n7 PONTOS', 'roll', 'saudavel'), null);
+  assert.equal(faceExpressionForRoll('🎲 1d6\n4 PONTOS', 'roll', 'saudavel'), null);
+  // Ferido mantém a expressão do status: a cara brava não apaga o dano.
+  assert.equal(faceExpressionForRoll('⚔️ Golpe: avança\n8 PONTOS', 'roll', 'machucado'), null);
+  assert.equal(faceExpressionForRoll('✦ Meteoro de Pégaso\n9 PONTOS', 'spell', 'sangrando'), null);
+  assert.equal(faceExpressionForRoll('⚔️ Golpe: avança\n8 PONTOS', 'roll', 'desmaiado'), null);
 });
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {

@@ -12,7 +12,7 @@
 import { ALL_ARMORS, ARMOR_BY_NAME, AVATAR_FACES, SCENES } from './armors.js';
 
 // Versão exibida no topo; a cada atualização publicada sobe 0.1 (1.8 → 1.9 → 2.0 → 2.1...).
-export const APP_VERSION = '2.5';
+export const APP_VERSION = '2.6';
 export const SCHEMA_VERSION = 2;
 export const MSG_PAGE_SIZE = 200;
 export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
@@ -680,6 +680,17 @@ export function charStatus(hp, hpMax) {
   if (pct <= 0.2) return { id: 'sangrando', label: 'Sangrando', icon: '🩸', color: '#ef4444', level: 2 };
   if (pct <= 0.5) return { id: 'machucado', label: 'Machucado', icon: '🤕', color: '#f59e0b', level: 1 };
   return { id: 'saudavel', label: 'Saudável', icon: '💚', color: '#22c55e', level: 0 };
+}
+// Cara de bravo ao atacar: só no cartão de Golpe ou Especial (inclusive
+// erro crítico de ataque). Defesa, Esquiva, Testes e 1d6 não mudam.
+// Machucado/sangrando/desmaiado/morto mantém a expressão do status,
+// para a cara brava não apagar o ferimento.
+export function faceExpressionForRoll(text, kind, status) {
+  if (status && status !== 'saudavel') return null;
+  const rollText = String(text || '');
+  const isGolpe = /^⚔️?\s*Golpe\s*:/.test(rollText);
+  const isEspecial = kind === 'spell' || /^✦\s+/.test(rollText);
+  return isGolpe || isEspecial ? 'bravo' : null;
 }
 // Arena de Luta Rápida — Melhor de 3 (dois jogadores online).
 // Cada aperto no botão LUTAR (os dois apertam) resolve UMA troca:

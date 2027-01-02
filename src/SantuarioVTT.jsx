@@ -19,7 +19,7 @@ import {
   APP_VERSION, MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalMessageText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, clearMessageText, isClearNoticeVisible, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
+  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalMessageText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, clearMessageText, isClearNoticeVisible, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP, faceExpressionForRoll,
   TESTS, DICE_SKINS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -30,6 +30,7 @@ import { ARENA_IMAGE } from './lib/arenaImage.js';
 import { FACE_IMAGES } from './lib/faceImages.js';
 import { SYSTEM_FACE_IMAGE } from './lib/systemFaceImage.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
+import { FACE_BRAVO_IMAGES } from './lib/faceBravoImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { ARMOR_BROKEN_IMAGES } from './lib/armorBrokenImages.js';
 import { DICE_IMAGE, DICE_SKIN_IMAGES } from './lib/diceImage.js';
@@ -75,9 +76,10 @@ function statusFromHpText(hpText) {
   const m = String(hpText || '').match(/PV\s*(-?\d+)\/(\d+)/);
   return m ? charStatus(Number(m[1]), Number(m[2])).id : null;
 }
-function Face({ avatar, size = 46, ring, status }) {
-  const variant = status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
-    : FACE_STATUS_IMAGES[status]?.[avatar];
+function Face({ avatar, size = 46, ring, status, expression }) {
+  const variant = expression === 'bravo' ? FACE_BRAVO_IMAGES[avatar]
+    : status === 'morto' ? FACE_STATUS_IMAGES.desmaiado?.[avatar]
+      : FACE_STATUS_IMAGES[status]?.[avatar];
   // Rosto exclusivo do Guia do Sistema (boas-vindas/dúvidas): fora dos
   // seletores de jogador/NPC, nunca selecionável numa ficha.
   const src = avatar === SYSTEM_FACE_ID ? SYSTEM_FACE_IMAGE : (variant || FACE_IMAGES[avatar]);
@@ -1370,9 +1372,10 @@ export default function SantuarioVTT() {
       // Especial/técnica: cartão spell ou erro crítico iniciado por ✦ (também vale p/ cartões antigos).
       const isEspecial = m.kind === 'spell' || /^✦\s+/.test(rollText);
       const cardArt = isSentir ? SENTIR_IMAGE : isOcultar ? OCULTAR_IMAGE : isMental ? MENTAL_IMAGE : isSuportar ? SUPORTAR_IMAGE : isGolpe ? GOLPE_IMAGE : isEspecial ? ESPECIAL_IMAGE : isEsquiva ? ESQUIVA_IMAGE : isDefesa ? DEFESA_IMAGE : null;
+      const rollStatus = statusFromHpText(m.hpText);
       return (
         <div key={m.id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
-          <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
+          <Face avatar={m.avatar} size={46} ring={m.color} status={rollStatus} expression={faceExpressionForRoll(rollText, m.kind, rollStatus)} />
           <div className={`roll-card max-w-[82%] p-3 ${isSentir ? 'roll-card-sentir' : ''} ${isOcultar ? 'roll-card-ocultar' : ''} ${isMental ? 'roll-card-mental' : ''} ${isSuportar ? 'roll-card-suportar' : ''} ${isGolpe ? 'roll-card-golpe' : ''} ${isEspecial ? 'roll-card-especial' : ''} ${isEsquiva ? 'roll-card-esquiva' : ''} ${isDefesa ? 'roll-card-defesa' : ''}`}
             style={cardArt ? {
               ...bubbleStyle(m.color),
