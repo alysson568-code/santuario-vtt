@@ -396,7 +396,7 @@
           ".write": false
         },
         "sceneId": {
-          ".validate": "newData.isString() && (newData.val() === 'santuario' || newData.val() === 'vulcao' || newData.val() === 'asgard' || newData.val() === 'poseidon' || newData.val() === 'hades' || newData.val() === 'doze-casas' || newData.val() === 'rodorio' || newData.val() === 'rozan' || newData.val() === 'jamiel')",
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z][a-z-]{2,31}$/)",
           ".write": "auth != null"
         },
         "schemaVersion": {
