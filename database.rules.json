@@ -287,8 +287,8 @@
                 ".validate": false
               }
             },
-            "diceSkin": {
-              ".validate": "newData.isString() && (newData.val() === 'agua' || newData.val() === 'raio' || newData.val() === 'gelo' || newData.val() === 'fogo' || newData.val() === 'cosmico' || newData.val() === 'correntes' || newData.val() === 'pedra' || newData.val() === 'fera' || newData.val() === 'musical' || newData.val() === 'vento')"
+            "specialDice": {
+              ".validate": "newData.isString() && newData.val().matches(/^(agua|raio|gelo|fogo|cosmico|correntes|pedra|fera|musical|vento)(,(agua|raio|gelo|fogo|cosmico|correntes|pedra|fera|musical|vento)){0,2}$/)"
             }
           }
         },
