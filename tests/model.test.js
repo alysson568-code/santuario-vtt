@@ -5,7 +5,7 @@ import {
   ALLOWED_AVATARS, FACE_IDS, FEMALE_FACES, MALE_FACES, NPC_FACES, NPC_FEMALE_FACES, NPC_MALE_FACES,
   allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, entryNoticeText, shouldPostEntryNotice, ENTRY_NOTICE_COOLDOWN_MS, ENTRY_NOTICE_TTL_SECONDS, tempMessageTtlMs, isTempMessageVisible, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
-  totalStats, validateChar, validateMsg,
+  totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
 } from '../src/lib/model.js';
 
@@ -539,4 +539,29 @@ test('arena: presença, desafio expirado e ocupado', () => {
   const ajuda = SYSTEM_HELP.map((i) => `${i.title} ${i.body}`).join('\n');
   assert.ok(ajuda.includes('Arena — Melhor de 3'));
   assert.ok(ajuda.includes('dois jogadores online'));
+});
+
+test('dado de cada técnica: padrão Cósmico, escolha por especial e carimbo', () => {
+  assert.deepEqual(DICE_SKIN_IDS, ['agua','raio','gelo','fogo','cosmico','correntes','pedra','fera','musical','vento']);
+  assert.equal(DICE_SKINS.length, 10);
+  assert.equal(normalizeDiceSkin(undefined), DEFAULT_DICE_SKIN);
+  assert.deepEqual(normalizeSpecialDiceSkins(undefined, 3), ['cosmico','cosmico','cosmico']);
+  const c = normalizeChar({ name: 'Shun', armorName: 'Andrômeda', specialDice: 'correntes,vento' });
+  assert.deepEqual(c.specialDiceSkins, ['correntes','vento','cosmico']);
+  assert.equal(specialDiceSkin(c, 0), 'correntes');
+  assert.equal(specialDiceSkin(c, 1), 'vento');
+  assert.equal(specialDiceSkin(c, 2), 'cosmico');
+  assert.equal(serializeChar(c).specialDice, 'correntes,vento,cosmico');
+  assert.deepEqual(normalizeChar(serializeChar(c)).specialDiceSkins, c.specialDiceSkins);
+  assert.deepEqual(validateChar(serializeChar(c)), []);
+  assert.ok(validateChar({ ...serializeChar(c), specialDice: 'correntes,x' }).length);
+  assert.deepEqual(normalizeChar({ name: 'Antigo', armorName: 'Pégaso' }).specialDiceSkins, ['cosmico','cosmico','cosmico']);
+  assert.equal(arenaAttackPlan(c, 1).diceSkin, 'cosmico'); // golpe comum
+  assert.equal(arenaAttackPlan(c, 2).diceSkin, 'correntes'); // técnica 1
+  assert.equal(arenaAttackPlan(c, 3).diceSkin, 'vento'); // técnica 2
+  const m = normalizeMsg({ author: 'Shun', avatar: 'c4', color: '#ec4899', kind: 'spell', text: 'Corrente\n9 PONTOS', diceSkin: 'correntes' });
+  assert.equal(serializeMsg(m).diceSkin, 'correntes');
+  assert.deepEqual(validateMsg(m), []);
+  assert.equal(normalizeMsg({ author: 'A', text: 'oi' }).diceSkin, null);
+  assert.ok(SYSTEM_HELP.some((h) => h.title.includes('Dado de cada técnica')));
 });

@@ -14,7 +14,25 @@ body {
   overflow: hidden;
 }
 
-.font-grega { font-family: Cinzel, Georgia, serif; }
+.font-grega { font-family: "Cinzel Decorative", Cinzel, Georgia, serif; }
+/* Dado com profundidade: peça física chanfrada, brilho no canto
+   superior esquerdo, sombra interna embaixo/à direita e o elemento
+   passando na frente das bordas do número (camada mascarada). */
+.dice-skin { position: relative; flex-shrink: 0; border-radius: 22%; overflow: hidden;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.55), inset 0 2px 3px rgba(255,255,255,0.35), inset 0 -6px 10px rgba(0,0,0,0.55), inset 3px 0 6px rgba(255,255,255,0.12), inset -5px 0 8px rgba(0,0,0,0.45); }
+.dice-skin > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dice-skin .dice-bevel { position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,0.28) 0%, transparent 38%, transparent 62%, rgba(0,0,0,0.42) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 0 18px rgba(0,0,0,0.5); }
+.dice-skin .dice-num { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%);
+  color: #fff7e0; font-weight: 900; line-height: 1;
+  text-shadow: 0 2px 0 rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.9), 2px 3px 5px rgba(0,0,0,0.75), -1px -1px 2px rgba(0,0,0,0.8);
+  -webkit-text-stroke: 1px rgba(0,0,0,0.55); }
+.dice-skin .dice-front { pointer-events: none; opacity: 0.96; filter: drop-shadow(0 3px 3px rgba(0,0,0,0.55));
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 34%, rgba(0,0,0,0.55) 48%, #000 62%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 34%, rgba(0,0,0,0.55) 48%, #000 62%); }
+.dice-skin-crit > img { filter: hue-rotate(-35deg) saturate(2.2) brightness(0.92); }
+.dice-skin-crit .dice-num { color: #ffe1e1; }
 .font-diablo {
   font-family: Georgia, "Times New Roman", serif;
 }

@@ -20,7 +20,7 @@ import {
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
-  TESTS, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
+  TESTS, DICE_SKINS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
   totalStats, uid, validateChar, validateMsg,
@@ -32,7 +32,7 @@ import { SYSTEM_FACE_IMAGE } from './lib/systemFaceImage.js';
 import { FACE_STATUS_IMAGES } from './lib/faceStatusImages.js';
 import { ARMOR_IMAGES } from './lib/armorImages.js';
 import { ARMOR_BROKEN_IMAGES } from './lib/armorBrokenImages.js';
-import { DICE_IMAGE } from './lib/diceImage.js';
+import { DICE_IMAGE, DICE_SKIN_IMAGES } from './lib/diceImage.js';
 import { DEFESA_IMAGE, ESPECIAL_IMAGE, ESQUIVA_IMAGE, GOLPE_IMAGE, MENTAL_IMAGE, OCULTAR_IMAGE, SENTIR_IMAGE, SUPORTAR_IMAGE } from './lib/testImages.js';
 import { sfx, soundEnabled, setSoundEnabled } from './lib/sound.js';
 
@@ -46,6 +46,20 @@ const bubbleStyle = (color) => {
     '--bubble-color': c,
   };
 };
+// Dado da ficha: skin elemental com profundidade, número grego e o
+// elemento envolvendo o numeral (camada da frente mascarada).
+function DiceSkin({ skin, points, size = 64, crit = false }) {
+  const src = DICE_SKIN_IMAGES[normalizeDiceSkin(skin)] || DICE_IMAGE;
+  const txt = String(points);
+  return (
+    <span className={`dice-skin${crit ? ' dice-skin-crit' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
+      <img src={src} alt="" draggable="false" />
+      <span className="dice-bevel" />
+      <span className="font-grega dice-num" style={{ fontSize: Math.round(size * (txt.length > 1 ? 0.4 : 0.46)) }}>{txt}</span>
+      <img src={src} alt="" draggable="false" className="dice-front" />
+    </span>
+  );
+}
 function StatusBadge({ char, always = false }) {
   const st = charStatus(char.hp, char.hpMax);
   if (!always && st.level === 0) return null;
@@ -977,7 +991,7 @@ export default function SantuarioVTT() {
   const charMsg = (c, partial) => postMsg({
     author: c.name, avatar: c.avatar, hpText: hpText(c),
     rank: `${c.armorName} • ${tierForPoints(totalStats(c.attrs))}`,
-    isNpc: c.isNpc, color: c.color, charId: c.id, ...partial,
+    isNpc: c.isNpc, color: c.color, charId: c.id, diceSkin: DEFAULT_DICE_SKIN, ...partial,
   });
   const systemMsg = (text, kind = 'system', avatar = '✦') => postMsg({
     author: 'Santuário', avatar, hpText: 'PV -', rank: 'Sistema', isNpc: true, color: '#f5d487', kind, text,
@@ -1075,12 +1089,12 @@ export default function SantuarioVTT() {
     }
     await writeStatDelta(active, 'cosmo', -result.cost, 0, active.cosmoMax);
     if (die === 1) {
-      charMsg(active, { kind: 'crit', text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n❌ ERRO CRÍTICO ❌\n💀 Malefício: ${CRIT_MALUS.special}\n0 PONTOS` });
+      charMsg(active, { kind: 'crit', diceSkin: specialDiceSkin(active, index), text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n❌ ERRO CRÍTICO ❌\n💀 Malefício: ${CRIT_MALUS.special}\n0 PONTOS` });
       sfx.crit();
       await applyCritMalus(active, 'special');
       return;
     }
-    charMsg(active, { kind: 'spell', text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n${result.total} PONTOS` });
+    charMsg(active, { kind: 'spell', diceSkin: specialDiceSkin(active, index), text: `✦ ${move}\n${pick(ACTION_PHRASES.special)}\n${result.total} PONTOS` });
     sfx.magic();
   };
   const rollPlainD6 = async () => {
@@ -1144,7 +1158,7 @@ export default function SantuarioVTT() {
     setForm({
       name: '', avatar: freeFaces('cavaleiro', null, isNpc)[0] || (isNpc ? NPC_MALE_FACES[0] : 'c1'), gender: 'cavaleiro', armorName: armor.name, color: armor.color, isNpc,
       attrs: isNpc ? { F: 2, H: 1, V: 1, C: 1, A: 1, R: 1 } : { ...DEFAULT_ATTRS }, cosmoMax: isNpc ? 3 : 6,
-      specials: [...armor.specials], randomUsed: false, hidden: isNpc,
+      specials: [...armor.specials], randomUsed: false, hidden: isNpc, specialDiceSkins: normalizeSpecialDiceSkins(null, armor.specials.length),
     });
     setModal(true);
   };
@@ -1154,7 +1168,7 @@ export default function SantuarioVTT() {
     setForm({
       name: char.name, avatar: char.avatar, gender: (FEMALE_FACES.includes(char.avatar) || NPC_FEMALE_FACES.includes(char.avatar)) ? 'amazona' : 'cavaleiro', armorName: char.armorName, color: char.color,
       isNpc: char.isNpc, attrs: { ...char.attrs }, cosmoMax: char.cosmoMax,
-      specials: [...char.specials], randomUsed: char.randomUsed, hidden: Boolean(char.hidden),
+      specials: [...char.specials], randomUsed: char.randomUsed, hidden: Boolean(char.hidden), specialDiceSkins: normalizeSpecialDiceSkins(char.specialDiceSkins, char.specials.length),
     });
     setModal(true);
   };
@@ -1182,7 +1196,7 @@ export default function SantuarioVTT() {
     setArmorReinoTab(armorReino(armor.name));
     setForm({
       ...form, name: randomName(form.gender, { current: form.name, taken: takenNames(editId) }), avatar: pick(freeFaces(form.gender, editId, form.isNpc).length ? freeFaces(form.gender, editId, form.isNpc) : faceList(form.gender, form.isNpc)),
-      armorName: armor.name, color: armor.color, specials: [...armor.specials],
+      armorName: armor.name, color: armor.color, specials: [...armor.specials], specialDiceSkins: normalizeSpecialDiceSkins(form.specialDiceSkins, armor.specials.length),
       randomUsed: gm ? form.randomUsed : true,
     });
   };
@@ -1196,7 +1210,7 @@ export default function SantuarioVTT() {
       id: existing?.id || uid('c'),
       name: form.name.trim() || 'Cavaleiro',
       avatar: form.avatar, armorName: form.armorName, color: form.color,
-      isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed, hidden: form.isNpc && (gm ? Boolean(form.hidden) : (existing ? Boolean(existing.hidden) : true)),
+      isNpc: form.isNpc, attrs: form.attrs, randomUsed: form.randomUsed, specialDiceSkins: normalizeSpecialDiceSkins(form.specialDiceSkins, form.specials.length), hidden: form.isNpc && (gm ? Boolean(form.hidden) : (existing ? Boolean(existing.hidden) : true)),
       hp: existing ? clamp(existing.hp, -1, pvMax(form.attrs)) : pvMax(form.attrs), hpMax: pvMax(form.attrs),
       cosmo: existing ? clamp(existing.cosmo, 0, form.cosmoMax) : form.cosmoMax, cosmoMax: form.cosmoMax,
       armorHp: existing ? clamp(existing.armorHp, 0, paMax(form.attrs, form.armorName)) : paMax(form.attrs, form.armorName), armorMax: paMax(form.attrs, form.armorName),
@@ -1354,12 +1368,7 @@ export default function SantuarioVTT() {
               backgroundPosition: isSentir ? '0% 10%' : isOcultar ? 'center 20%' : isSuportar ? 'center 25%' : isGolpe ? 'center 14%' : isEspecial ? 'center 38%' : 'center',
             } : bubbleStyle(m.color)}>
             <div className="flex items-center gap-2">
-              <div className="relative h-16 w-16 shrink-0">
-                <img src={DICE_IMAGE} alt="" className="h-16 w-16 rounded-xl object-cover"
-                  style={m.kind === 'crit' ? { filter: 'hue-rotate(110deg) saturate(1.8)' } : undefined} />
-                <span className="font-grega absolute text-[28px] font-black leading-none text-white"
-                  style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)', textShadow: '0 0 8px rgba(69,26,3,0.95), 0 1px 3px rgba(69,26,3,0.95)' }}>{points}</span>
-              </div>
+              <DiceSkin skin={m.diceSkin || DEFAULT_DICE_SKIN} points={points} size={64} crit={m.kind === 'crit'} />
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-amber-200">{m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}</div>
                 <div className="whitespace-pre-line text-sm text-slate-50">{rollText.replace(/\n?\d+\s*PONTOS/, '')}</div>
@@ -1417,9 +1426,9 @@ export default function SantuarioVTT() {
       {m.exchanges.map((e) => (
         <div key={e.round} className="rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-200">
           <strong className="text-amber-200">Troca {e.round}:</strong>{' '}
-          {m.fromName} {e.fromLabel} <strong>{e.fromAtkTotal}</strong> × {e.toReactLabel} <strong>{e.toReactTotal}</strong> = {e.fromDamage} de dano
+          <span className="inline-flex items-center gap-1 align-middle"><DiceSkin skin={arenaAttackPlan(chars.find((c) => c.id === m.fromCharId), e.round).diceSkin} points={e.fromAtkTotal} size={26} crit={e.fromAtkDie === 1} />{m.fromName} {e.fromLabel} <strong>{e.fromAtkTotal}</strong></span> × {e.toReactLabel} <strong>{e.toReactTotal}</strong> = {e.fromDamage} de dano
           {' · '}
-          {m.toName} {e.toLabel} <strong>{e.toAtkTotal}</strong> × {e.fromReactLabel} <strong>{e.fromReactTotal}</strong> = {e.toDamage} de dano
+          <span className="inline-flex items-center gap-1 align-middle"><DiceSkin skin={arenaAttackPlan(chars.find((c) => c.id === m.toCharId), e.round).diceSkin} points={e.toAtkTotal} size={26} crit={e.toAtkDie === 1} />{m.toName} {e.toLabel} <strong>{e.toAtkTotal}</strong></span> × {e.fromReactLabel} <strong>{e.fromReactTotal}</strong> = {e.toDamage} de dano
           {' — '}
           <strong className="text-amber-200">{e.winner === 'draw' ? 'empate na troca' : `${e.winner === 'from' ? m.fromName : m.toName} venceu a troca`}</strong>
         </div>
@@ -2099,7 +2108,7 @@ export default function SantuarioVTT() {
                 })}
               </div>
               <select value={form.armorName} aria-label={`Armadura de ${reinoLabel(armorReinoTab)}`}
-                onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setArmorReinoTab(armorReino(a.name)); setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials] }); }}
+                onChange={(e) => { const a = ARMOR_BY_NAME[e.target.value]; setArmorReinoTab(armorReino(a.name)); setForm({ ...form, armorName: a.name, color: a.color, specials: [...a.specials], specialDiceSkins: normalizeSpecialDiceSkins(form.specialDiceSkins, a.specials.length) }); }}
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-white outline-none">
                 {armorReino(form.armorName) !== armorReinoTab && ARMOR_BY_NAME[form.armorName] && (
                   <optgroup label={`Atual · ${reinoLabel(armorReino(form.armorName))}`}>
@@ -2155,14 +2164,32 @@ export default function SantuarioVTT() {
                 </label>
               ))}
             </div>
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-400">Nomes das Técnicas</div>
-              {form.specials.map((_, i) => (
-                <input key={i} value={form.specials[i] || ''} maxLength={60}
-                  onChange={(e) => { const specials = [...form.specials]; specials[i] = e.target.value; setForm({ ...form, specials }); }}
-                  placeholder={`Golpe Especial ${i + 1}`}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white" />
-              ))}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-400">Técnicas e dado de cada uma <span className="font-normal">(padrão: 🌌 Cósmico)</span></div>
+              {form.specials.map((_, i) => {
+                const selected = normalizeDiceSkin(form.specialDiceSkins?.[i]);
+                const selectedSkin = DICE_SKINS.find((skin) => skin.id === selected);
+                return (
+                  <div key={i} className="space-y-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2">
+                    <input value={form.specials[i] || ''} maxLength={60} aria-label={`Nome da técnica ${i + 1}`}
+                      onChange={(e) => { const specials = [...form.specials]; specials[i] = e.target.value; setForm({ ...form, specials }); }}
+                      placeholder={`Golpe Especial ${i + 1}`}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-[10px] font-bold text-slate-300">
+                      <span>🎲 Dado desta técnica</span><span>{selectedSkin?.icon} {selectedSkin?.label}</span>
+                    </div>
+                    <div className="grid grid-cols-10 gap-1">
+                      {DICE_SKINS.map((skin) => (
+                        <button key={skin.id} type="button" title={skin.label} aria-label={`Técnica ${i + 1}: dado ${skin.label}`} aria-pressed={selected === skin.id}
+                          onClick={() => { const specialDiceSkins = normalizeSpecialDiceSkins(form.specialDiceSkins, form.specials.length); specialDiceSkins[i] = skin.id; setForm({ ...form, specialDiceSkins }); }}
+                          className={`flex items-center justify-center rounded-lg border-2 p-0.5 ${selected === skin.id ? 'border-amber-400 bg-amber-500/20' : 'border-transparent bg-slate-800/80'}`}>
+                          <DiceSkin skin={skin.id} points="7" size={27} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             {form.isNpc && (
               <label className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs font-bold text-slate-200">

@@ -1,6 +1,16 @@
-// Imagens em arquivos (src/assets/), importadas pelo Vite como /assets/<nome>-<hash>.webp:
-// baixam só quando aparecem na tela e ficam no cache imutável. Nomes/chaves iguais aos de antes.
-import img0 from '../assets/dice.webp';
+// Skins elementais do dado (escolha por ficha, campo diceSkin):
+// arquivos separados, baixam só quando aparecem e ficam no cache
+// imutável — abertura continua rápida. Padrão: Cósmico.
+import agua from '../assets/dice-skins/agua.webp';
+import raio from '../assets/dice-skins/raio.webp';
+import gelo from '../assets/dice-skins/gelo.webp';
+import fogo from '../assets/dice-skins/fogo.webp';
+import cosmico from '../assets/dice-skins/cosmico.webp';
+import correntes from '../assets/dice-skins/correntes.webp';
+import pedra from '../assets/dice-skins/pedra.webp';
+import fera from '../assets/dice-skins/fera.webp';
+import musical from '../assets/dice-skins/musical.webp';
+import vento from '../assets/dice-skins/vento.webp';
 
-// Skin 2 — Cosmo Galáxia (escolhida pelo Alysson em 2026-12-31)
-export const DICE_IMAGE = img0;
+export const DICE_SKIN_IMAGES = { agua, raio, gelo, fogo, cosmico, correntes, pedra, fera, musical, vento };
+export const DICE_IMAGE = cosmico;

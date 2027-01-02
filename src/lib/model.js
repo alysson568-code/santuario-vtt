@@ -41,6 +41,29 @@ export const SYSTEM_FACE_ID = 'sistema';
 export const ALLOWED_AVATARS = [...AVATAR_FACES, ...FACE_IDS, ...SYSTEM_AVATARS];
 export const COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#22c55e', '#a855f7', '#ef4444', '#e2e8f0', '#f97316'];
 export const ALLOWED_MSG_COLORS = [...new Set([...COLORS, ...ALL_ARMORS.map((a) => a.color), '#f5d487'])];
+// Skins do dado por especial ("Dado de cada técnica" no editor):
+// elemento envolvendo o número grego, com profundidade. Cada técnica
+// escolhe a sua; padrão Cósmico p/ ficha antiga/sem escolha.
+export const DICE_SKINS = [
+  { id: 'agua', label: 'Água', icon: '🌊' },
+  { id: 'raio', label: 'Raio', icon: '⚡' },
+  { id: 'gelo', label: 'Gelo', icon: '❄️' },
+  { id: 'fogo', label: 'Fogo', icon: '🔥' },
+  { id: 'cosmico', label: 'Cósmico', icon: '🌌' },
+  { id: 'correntes', label: 'Correntes', icon: '⛓️' },
+  { id: 'pedra', label: 'Pedra', icon: '🪨' },
+  { id: 'fera', label: 'Fera', icon: '🐺' },
+  { id: 'musical', label: 'Nota Musical', icon: '🎵' },
+  { id: 'vento', label: 'Vento/Furacão', icon: '🌪️' },
+];
+export const DICE_SKIN_IDS = DICE_SKINS.map((s) => s.id);
+export const DEFAULT_DICE_SKIN = 'cosmico';
+export const normalizeDiceSkin = (v) => (DICE_SKIN_IDS.includes(v) ? v : DEFAULT_DICE_SKIN);
+export function normalizeSpecialDiceSkins(value, count = 3, legacy) {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : value && typeof value === 'object' ? [value[0], value[1], value[2]] : [];
+  return Array.from({ length: Math.max(1, Math.min(3, count || 3)) }, (_, i) => normalizeDiceSkin(list[i] ?? legacy));
+}
+export const specialDiceSkin = (char, index) => normalizeDiceSkin(char?.specialDiceSkins?.[index]);
 export const MSG_KINDS = ['chat', 'roll', 'spell', 'crit', 'zero', 'ko', 'dead', 'revive', 'armor', 'narrate', 'system', 'clear'];
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -209,6 +232,7 @@ export function normalizeChar(c, idx = 0) {
   const specialsIn = armor.name === 'Dragão' && storedSpecials.includes('Cólera dos Cem Dragões')
     ? armor.specials
     : storedSpecials;
+  const specials = armor.specials.map((fallback, i) => String(specialsIn?.[i] || fallback || `Golpe Especial ${i + 1}`).slice(0, 60));
   return {
     id: String(c?.id || `c_${idx}`).slice(0, 64),
     name: String(c?.name || 'Cavaleiro').trim().slice(0, LIMITS.name) || 'Cavaleiro',
@@ -221,6 +245,7 @@ export function normalizeChar(c, idx = 0) {
     ownerId: c?.ownerId ? String(c.ownerId).slice(0, 64) : null,
     ownerUid: c?.ownerUid ? String(c.ownerUid).slice(0, 64) : null,
     randomUsed: Boolean(c?.randomUsed),
+    specialDiceSkins: normalizeSpecialDiceSkins(c?.specialDice ?? c?.specialDiceSkins, specials.length, c?.diceSkin),
     attrs,
     hp: clamp(Math.trunc(Number(c?.hp ?? hpMax)), -1, hpMax),
     hpMax,
@@ -228,7 +253,7 @@ export function normalizeChar(c, idx = 0) {
     cosmoMax,
     armorHp: armor.noArmor ? 0 : clamp(Math.trunc(Number(c?.armorHp ?? armorMax)), 0, armorMax),
     armorMax,
-    specials: armor.specials.map((fallback, i) => String(specialsIn?.[i] || fallback || `Golpe Especial ${i + 1}`).slice(0, 60)),
+    specials,
   };
 }
 export function serializeChar(c) {
@@ -240,7 +265,7 @@ export function serializeChar(c) {
   while (specials.length < 3) specials.push(specials[specials.length - 1] || 'Golpe Especial');
   const out = {
     id: n.id, name: n.name, avatar: n.avatar, armorName: n.armorName, color: n.color,
-    isNpc: n.isNpc, randomUsed: n.randomUsed, attrs: n.attrs,
+    isNpc: n.isNpc, randomUsed: n.randomUsed, specialDice: n.specialDiceSkins.join(','), attrs: n.attrs,
     hp: n.hp, hpMax: n.hpMax, cosmo: n.cosmo, cosmoMax: n.cosmoMax,
     armorHp: n.armorHp, armorMax: n.armorMax, specials,
   };
@@ -264,6 +289,8 @@ export function validateChar(c) {
   if (totalStats(n.attrs) > MAX_POINTS && !n.isNpc) errors.push('points>40');
   if (n.hidden !== undefined && typeof n.hidden !== 'boolean') errors.push('hidden');
   if (n.hidden && !n.isNpc) errors.push('hiddenJogador');
+  if (n.diceSkin !== undefined && !DICE_SKIN_IDS.includes(n.diceSkin)) errors.push('diceSkin');
+  if (n.specialDice !== undefined && (typeof n.specialDice !== 'string' || n.specialDice.split(',').length > 3 || n.specialDice.split(',').some((v) => !DICE_SKIN_IDS.includes(v)))) errors.push('specialDice');
   const stat = (key, min) => { if (!Number.isInteger(n[key]) || n[key] < min || n[key] > LIMITS.statMax) errors.push(key); };
   stat('hp', -1); stat('hpMax', 1); stat('cosmo', 0); stat('cosmoMax', 0); stat('armorHp', 0); stat('armorMax', 0);
   if (n.hp > n.hpMax) errors.push('hp>hpMax');
@@ -328,6 +355,7 @@ export function normalizeMsg(m, idx = 0) {
     ownerId: m?.ownerId ? String(m.ownerId).slice(0, 64) : null,
     authorUid: m?.authorUid ? String(m.authorUid).slice(0, 64) : null,
     charId: m?.charId ? String(m.charId).slice(0, 64) : null,
+    diceSkin: DICE_SKIN_IDS.includes(m?.diceSkin) ? m.diceSkin : null,
     kind, text,
     time: String(m?.time || '').slice(0, 10),
     ts: Number(m?.ts) || createdAt || 0,
@@ -344,6 +372,7 @@ export function serializeMsg(m) {
   if (n.ownerId) out.ownerId = n.ownerId;
   if (n.authorUid) out.authorUid = n.authorUid;
   if (n.charId) out.charId = n.charId;
+  if (n.diceSkin) out.diceSkin = n.diceSkin; // carimbo da rolagem: cartão antigo mantém o dado da época
   if (n.createdAt) out.createdAt = n.createdAt;
   return out;
 }
@@ -359,6 +388,7 @@ export function validateMsg(m) {
   if (String(n.hpText || '').length > 24) errors.push('hpText');
   if (String(n.rank || '').length > 40) errors.push('rank');
   if (String(n.time || '').length > 10) errors.push('time');
+  if (n.diceSkin !== undefined && n.diceSkin !== null && !DICE_SKIN_IDS.includes(n.diceSkin)) errors.push('diceSkin');
   return errors;
 }
 const msgSortKey = (m) => m.createdAt || m.ts || 0;
@@ -474,6 +504,10 @@ export const SYSTEM_HELP = [
   {
     title: '⚔️ Arena — Melhor de 3',
     body: 'Precisa de dois jogadores online na Arena: desafie, o outro aceita e os dois apertam LUTAR. Cada aperto resolve uma troca (os dois atacam e reagem); primeiro a vencer 2 trocas ganha. É treino: não gasta PV/PA/Cosmo da campanha.',
+  },
+  {
+    title: '🎲 Dado de cada técnica',
+    body: 'Na ficha, cada técnica escolhe a skin do seu dado: Água, Raio, Gelo, Fogo, Cósmico, Correntes, Pedra, Fera, Nota Musical ou Vento/Furacão. Sem escolha, o padrão é Cósmico. Todos veem o dado da técnica lançada.',
   },
   {
     title: '🔔 Notificações',
@@ -626,9 +660,9 @@ export const ARENA_MAX_EXCHANGES = 5;
 export function arenaAttackPlan(char, round = 1) {
   const attrs = normalizeAttrs(char?.attrs);
   const specials = Array.isArray(char?.specials) && char.specials.length ? char.specials : ['Golpe Especial'];
-  if (round <= 1) return { kind: 'golpe', label: '⚔️ Golpe', bonus: attrs.F };
+  if (round <= 1) return { kind: 'golpe', label: '⚔️ Golpe', bonus: attrs.F, diceSkin: DEFAULT_DICE_SKIN };
   const index = Math.min(round - 2, specials.length - 1, 1);
-  return { kind: 'especial', label: `✦ ${specials[index]}`, bonus: attrs.C + index + 2 };
+  return { kind: 'especial', label: `✦ ${specials[index]}`, bonus: attrs.C + index + 2, diceSkin: specialDiceSkin(char, index) };
 }
 export function arenaReactionPlan(char) {
   const attrs = normalizeAttrs(char?.attrs);
