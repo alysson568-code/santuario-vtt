@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino } from '../src/lib/armors.js';
+import { ALL_ARMORS, ARMOR_BY_NAME, ARMOR_REINOS, armorReino, SCENES, SCENE_REGIONS } from '../src/lib/armors.js';
 import {
   ALLOWED_AVATARS, FACE_IDS, FEMALE_FACES, MALE_FACES, NPC_FACES, NPC_FEMALE_FACES, NPC_MALE_FACES,
   allowedArmors, canControlChar, canCreateNpc, canOpenCharPanel, canManageChar, canSeeChar, charStatus, detectArmorBreaks, mergeCharacters, mergeMessages, normalizeChar, normalizeMsg, notificationForMessages, parseImgCard, resolveArmorByImgId, resolveSceneByImgId, sortCharsForScene, shouldShowWelcome, welcomeState, WELCOME_COOLDOWN_MS, entryNoticeText, shouldPostEntryNotice, ENTRY_NOTICE_COOLDOWN_MS, ENTRY_NOTICE_TTL_SECONDS, tempMessageTtlMs, isTempMessageVisible, SYSTEM_FACE_ID, SYSTEM_HELP, GUIDE_INTRO,
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
-  APP_VERSION,
+  APP_VERSION, sceneById, sceneLocalText,
 } from '../src/lib/model.js';
 
 test('versão do jogo exibida no topo', () => {
-  assert.equal(APP_VERSION, '2.2');
+  assert.equal(APP_VERSION, '2.3');
 });
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
@@ -569,4 +569,20 @@ test('dado de cada técnica: padrão Cósmico, escolha por especial e carimbo', 
   assert.deepEqual(validateMsg(m), []);
   assert.equal(normalizeMsg({ author: 'A', text: 'oi' }).diceSkin, null);
   assert.ok(SYSTEM_HELP.some((h) => h.title.includes('Dado de cada técnica')));
+});
+
+test('cenários por região fase 1 (Santuário + Jamiel) e mensagem Local', () => {
+  assert.equal(SCENES.length, 17);
+  assert.deepEqual(SCENE_REGIONS.map((r) => r.id), ['santuario', 'jamiel', 'outras']);
+  const conta = (reg) => SCENES.filter((sc) => sc.region === reg).length;
+  assert.deepEqual(['santuario', 'jamiel', 'outras'].map(conta), [8, 4, 5]);
+  for (const sc of SCENES) {
+    assert.match(sc.id, /^[a-z][a-z-]{2,31}$/); // padrão das regras Firebase
+    assert.ok(sc.local.startsWith('📍Local:'), sc.id);
+    assert.ok(sc.local.length <= 500, sc.id);
+  }
+  assert.equal(sceneLocalText('santuario'), '📍Local: Santuário é a base de operação da ordem dos Cavaleiros de Atena.');
+  assert.match(sceneLocalText('doze-casas'), /mini fortalezas/);
+  assert.match(sceneLocalText('palacio-mu'), /não tem porta de entrada/);
+  assert.equal(sceneById('coliseu').region, 'santuario');
 });

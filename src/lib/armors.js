@@ -1216,7 +1216,32 @@ export const ALL_ARMORS = ARMOR_GROUPS.flatMap((g)=>g.items.map((item)=>({...ite
 export const ARMOR_BY_NAME = Object.fromEntries(ALL_ARMORS.map((a)=>[a.name,a]));
 export const AVATAR_FACES = ["🧑","🧑🏻","🧑🏼","🧑🏽","🧑🏿","🧔🏻","🧔🏻‍♂️","🧔🏼","🧔🏼‍♀️","🧔🏾‍♀️","👩","👩🏻","👩🏼","👩🏾","👩🏿","👴🏻","👴🏼","👴🏾","👨🏻","💀"];
 export const RANDOM_NAMES = ["Seiya","Shiryu","Hyoga","Shun","Ikki","Mu","Aldebaran","Saga","Máscara da Morte","Aiolia","Shaka","Dohko","Milo","Aiolos","Shura","Camus","Afrodite","Marin","Shaina","Orfeu"];
-export const SCENES = [{"id":"santuario","label":"Santuário"},{"id":"vulcao","label":"Ilha Kanon"},{"id":"asgard","label":"Asgard"},{"id":"poseidon","label":"Poseidon"},{"id":"hades","label":"Submundo"},{"id":"doze-casas","label":"Doze Casas"},{"id":"rodorio","label":"Vilarejo de Rodório"},{"id":"rozan","label":"Rozan"},{"id":"jamiel","label":"Jamiel"}];
+// Cenários por região (fase 1: Santuário + Jamiel; demais regiões na fase 2).
+// local = texto da mensagem 📍Local postada ao trocar o cenário.
+export const SCENE_REGIONS = [
+  { id: 'santuario', label: 'Santuário', icon: '🏛️' },
+  { id: 'jamiel', label: 'Jamiel', icon: '🏔️' },
+  { id: 'outras', label: 'Outras regiões', icon: '🌍' },
+];
+export const SCENES = [
+  { id: 'santuario', label: 'Santuário', region: 'santuario', local: '📍Local: Santuário é a base de operação da ordem dos Cavaleiros de Atena.' },
+  { id: 'doze-casas', label: 'Doze Casas', region: 'santuario', local: '📍Local: Doze casas são como verdadeiras mini fortalezas, possuindo todo o necessário para funcionarem como habitação e proteção dos cavaleiros de ouro e seus vassalos.' },
+  { id: 'rodorio', label: 'Vilarejo de Rodório', region: 'santuario', local: '📍Local: Vilarejo de Rodório — vila ao pé do Santuário, onde vivem os moradores e aspirantes; é o caminho de quem chega ou sai do domínio de Atena.' },
+  { id: 'coliseu', label: 'Coliseu do Santuário', region: 'santuario', local: '📍Local: Coliseu do Santuário — arena de treinamento onde aspirantes e Cavaleiros testam sua força diante da plateia.' },
+  { id: 'salao-grande-mestre', label: 'Salão do Grande Mestre', region: 'santuario', local: '📍Local: Salão do Grande Mestre — no topo das Doze Casas, é de onde o Grande Mestre comanda os 88 Cavaleiros; ninguém chega a Atena sem passar por aqui.' },
+  { id: 'estatua-atena', label: 'Estátua de Atena', region: 'santuario', local: '📍Local: Estátua de Atena — no ponto mais alto do Santuário, a deusa vigia seu domínio com o Escudo da Justiça e a deusa Nike na mão.' },
+  { id: 'colina-estrelas', label: 'Colina das Estrelas', region: 'santuario', local: '📍Local: Colina das Estrelas — lugar proibido, reservado só ao Grande Mestre, que sobe para ler o futuro no movimento das estrelas.' },
+  { id: 'cabo-sunion', label: 'Cabo Sunion', region: 'santuario', local: '📍Local: Cabo Sunion — prisão de pedra sobre o mar, onde a água sobe com a maré e afoga quem está acorrentado; foi onde Kanon ficou preso.' },
+  { id: 'jamiel', label: 'Jamiel', region: 'jamiel', local: '📍Local: Jamiel — região montanhosa do Himalaia, entre a China e a Índia, onde vive Mu de Áries, o restaurador de armaduras, com seu aprendiz Kiki.' },
+  { id: 'ponte-jamiel', label: 'Ponte de Jamiel', region: 'jamiel', local: '📍Local: Ponte de Jamiel — ponte estreita sobre um precipício; quem tenta atravessar enfrenta os Cavaleiros mortos que jazem no fundo.' },
+  { id: 'cemiterio-armaduras', label: 'Cemitério das Armaduras', region: 'jamiel', local: '📍Local: Cemitério das Armaduras — no fundo do precipício de Jamiel, restos de Cavaleiros e armaduras quebradas guardam a passagem.' },
+  { id: 'palacio-mu', label: 'Palácio de Mu', region: 'jamiel', local: '📍Local: Palácio de Mu — única construção de Jamiel, a casa de Mu não tem porta de entrada: só entra quem ele permite.' },
+  { id: 'vulcao', label: 'Ilha Kanon', region: 'outras', local: '📍Local: Ilha Kanon — ilha vulcânica de treinamento brutal, onde aspirantes forjam o corpo e o cosmo no calor da lava.' },
+  { id: 'asgard', label: 'Asgard', region: 'outras', local: '📍Local: Asgard — terra gelada do norte, protegida pelos Guerreiros Deuses sob as bênçãos de Odin.' },
+  { id: 'poseidon', label: 'Poseidon', region: 'outras', local: '📍Local: Fortaleza Submarina — reino de Poseidon sob os mares, guardado pelos Generais Marinas e os Pilares dos Sete Mares.' },
+  { id: 'hades', label: 'Submundo', region: 'outras', local: '📍Local: Submundo — reino dos mortos de Hades, onde as almas atravessam o rio Aqueronte rumo ao julgamento.' },
+  { id: 'rozan', label: 'Rozan', region: 'outras', local: '📍Local: Rozan — terra dos Cinco Picos Antigos e da grande cachoeira, lar do Mestre Ancião e de Shiryu.' },
+];
 export const ACTION_PHRASES = {
   "attack": [
     "O punho avança seco, só na força do corpo.",

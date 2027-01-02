@@ -12,14 +12,14 @@ import {
 import { FIREBASE_CONFIG } from './lib/firebaseConfig.js';
 import {
   ACTION_PHRASES, ALL_ARMORS, ARMOR_BY_NAME, ARMOR_GROUPS, ARMOR_REINOS, armorReino, reinoLabel,
-  LIFE_PHRASES, SCENES,
+  LIFE_PHRASES, SCENES, SCENE_REGIONS,
 } from './lib/armors.js';
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
   APP_VERSION, MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
+  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, DICE_SKINS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -437,6 +437,8 @@ export default function SantuarioVTT() {
   const [armorZoom, setArmorZoom] = useState(null); // {key, char} zoom da tag da armadura
   const [chipZoom, setChipZoom] = useState(null); // {key, char} zoom das tags do chip do topo
   const [scenePeek, setScenePeek] = useState(null); // {key, sceneId} espiada no cenário
+  const [scenePicker, setScenePicker] = useState(false); // painel de cenários por região (GM)
+  const [sceneRegion, setSceneRegion] = useState('santuario');
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(false);
   const [editId, setEditId] = useState(null);
@@ -1266,8 +1268,8 @@ export default function SantuarioVTT() {
     setSceneId(id);
     if (localRef.current) persistLocal({ sceneId: id });
     else set(roomRef('sceneId'), id).catch(() => showNotice('Não foi possível trocar o cenário.'));
-    const scene = SCENES.find((s) => s.id === id);
-    if (scene) systemMsg(`✦ Cenário: ${scene.label}.`);
+    setScenePicker(false);
+    systemMsg(sceneLocalText(id));
   };
   const clearChat = () => {
     postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'clear', text: '✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!' });
@@ -1503,9 +1505,10 @@ export default function SantuarioVTT() {
                 <>
                   <button type="button" onClick={() => setNarrateMode(!narrateMode)} className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${narrateMode ? 'border-purple-400/70 bg-purple-500/25 text-purple-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}><ScrollText className="inline h-3.5 w-3.5" /> Narrar</button>
                   <button type="button" onClick={() => setUnlockSpecials(!unlockSpecials)} title="Liberar Armaduras Especiais" className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${unlockSpecials ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200' : 'border-slate-700 bg-slate-900 text-amber-300'}`}>{unlockSpecials ? '🔓' : '🔒'}</button>
-                  <select value={sceneId} onChange={(e) => changeScene(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200" aria-label="Cenário">
-                    {SCENES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </select>
+                  <button type="button" onClick={() => { setSceneRegion(sceneById(sceneId)?.region || 'santuario'); setScenePicker(true); }}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200" aria-label="Trocar cenário" title="Trocar cenário">
+                    📍 {sceneById(sceneId)?.label || 'Cenário'}
+                  </button>
                   <button type="button" onClick={clearChat} className="btn-arcano rounded-lg px-2.5 py-1.5 text-xs font-bold">Limpar</button>
                   <button type="button" onClick={() => { setGm(false); setNarrateMode(false); setUnlockSpecials(false); if (form?.isNpc && !editId) setModal(false); }} className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 py-1.5 text-xs font-bold text-amber-200"><Crown className="inline h-3.5 w-3.5" /> GM</button>
                 </>
@@ -1920,6 +1923,36 @@ export default function SantuarioVTT() {
           </main>
         )}
       </div>
+
+      {scenePicker && gm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Escolher cenário">
+          <div className="max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl border border-amber-500/40 bg-[#0a1430] p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-amber-300">📍 Cenários</h3>
+              <button type="button" onClick={() => setScenePicker(false)} className="h-7 w-7 rounded-lg bg-slate-800 font-bold text-slate-300" aria-label="Fechar"><X className="mx-auto h-4 w-4" /></button>
+            </div>
+            <div className="flex gap-1.5" role="tablist" aria-label="Regiões">
+              {SCENE_REGIONS.map((r) => (
+                <button key={r.id} type="button" role="tab" aria-selected={sceneRegion === r.id} onClick={() => setSceneRegion(r.id)}
+                  className={`flex-1 rounded-lg px-1 py-1.5 text-[11px] font-extrabold ${sceneRegion === r.id ? 'bg-amber-400 text-slate-950' : 'btn-arcano'}`}>
+                  {r.icon} {r.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {SCENES.filter((sc) => sc.region === sceneRegion).map((sc) => (
+                <button key={sc.id} type="button" onClick={() => changeScene(sc.id)}
+                  className={`overflow-hidden rounded-xl border text-left ${sc.id === sceneId ? 'border-amber-300 ring-2 ring-amber-400/70' : 'border-slate-700'}`}
+                  aria-label={`Cenário ${sc.label}`}>
+                  <span className="block aspect-[3/4] w-full bg-slate-900" style={SCENE_IMAGES[sc.id] ? { backgroundImage: `url("${SCENE_IMAGES[sc.id]}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
+                  <span className="block bg-slate-950/85 px-1.5 py-1 text-[10px] font-bold leading-tight text-slate-100">{sc.label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-400">Ao trocar, o chat posta a mensagem 📍Local do cenário.</p>
+          </div>
+        </div>
+      )}
 
       {showSpecials && active && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Escolher técnica">

@@ -12,7 +12,7 @@
 import { ALL_ARMORS, ARMOR_BY_NAME, AVATAR_FACES, SCENES } from './armors.js';
 
 // Versão exibida no topo; a cada atualização publicada sobe 0.1 (1.8 → 1.9 → 2.0 → 2.1...).
-export const APP_VERSION = '2.2';
+export const APP_VERSION = '2.3';
 export const SCHEMA_VERSION = 2;
 export const MSG_PAGE_SIZE = 200;
 export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
@@ -25,6 +25,8 @@ export const pvMax = (attrs) => Math.max(1, (attrs?.V || 0) * 5);
 export const NO_ARMOR = 'Sem armadura';
 export const paMax = (attrs, armorName) => armorName === NO_ARMOR ? 0 : Math.max(0, (attrs?.R || 0) * 3);
 export const SCENE_IDS = SCENES.map((s) => s.id);
+export const sceneById = (id) => SCENES.find((s) => s.id === id) || null;
+export const sceneLocalText = (id) => sceneById(id)?.local || `📍Local: ${sceneById(id)?.label || id}.`;
 export const ARMOR_NAMES = ALL_ARMORS.map((a) => a.name);
 // Rostos: retratos c1..c22 (src/lib/faceImages.js); emojis do original
 // continuam aceitos para fichas/mensagens legadas.
