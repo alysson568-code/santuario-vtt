@@ -12,7 +12,7 @@
 import { ALL_ARMORS, ARMOR_BY_NAME, AVATAR_FACES, SCENES } from './armors.js';
 
 // Versão exibida no topo; a cada atualização publicada sobe 0.1 (1.8 → 1.9 → 2.0 → 2.1...).
-export const APP_VERSION = '2.3';
+export const APP_VERSION = '2.4';
 export const SCHEMA_VERSION = 2;
 export const MSG_PAGE_SIZE = 200;
 export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
@@ -485,6 +485,21 @@ export function isTempMessageVisible(msg, now = Date.now()) {
   const ttl = tempMessageTtlMs(msg?.text);
   if (ttl === null) return false;
   return now - (Number(msg.createdAt || msg.ts) || 0) <= ttl;
+}
+// Mensagem 📍Local ao trocar de cenário: fica tempo suficiente para ler
+// a descrição e depois some, sem acumular no chat. O tempo cresce com o
+// tamanho do texto: 4s para perceber a troca + 0,45s por palavra
+// (leitura calma no celular), no mínimo 10s e no máximo 30s. Nas
+// descrições atuais (13–29 palavras) isso dá de 10 a 18 segundos.
+export const LOCAL_MESSAGE_MIN_SECONDS = 10;
+export const LOCAL_MESSAGE_MAX_SECONDS = 30;
+export function readingTimeSeconds(text) {
+  const words = String(text || '').replace(/^\[TEMP:\d+\]\s*/, '').trim().split(/\s+/).filter(Boolean).length;
+  return clamp(Math.ceil(4 + words * 0.45), LOCAL_MESSAGE_MIN_SECONDS, LOCAL_MESSAGE_MAX_SECONDS);
+}
+export function sceneLocalMessageText(id) {
+  const text = sceneLocalText(id);
+  return `[TEMP:${readingTimeSeconds(text)}] ${text}`;
 }
 // Dúvidas do sistema: guia rápido local, apresentado pelo rosto
 // exclusivo do sistema. Só explica — não posta nada no chat.

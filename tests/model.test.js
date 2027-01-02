@@ -7,11 +7,11 @@ import {
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
-  APP_VERSION, sceneById, sceneLocalText,
+  APP_VERSION, sceneById, sceneLocalText, sceneLocalMessageText, readingTimeSeconds, LOCAL_MESSAGE_MIN_SECONDS, LOCAL_MESSAGE_MAX_SECONDS,
 } from '../src/lib/model.js';
 
 test('versão do jogo exibida no topo', () => {
-  assert.equal(APP_VERSION, '2.3');
+  assert.equal(APP_VERSION, '2.4');
 });
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
@@ -585,4 +585,20 @@ test('cenários por região fase 1 (Santuário + Jamiel) e mensagem Local', () =
   assert.match(sceneLocalText('doze-casas'), /mini fortalezas/);
   assert.match(sceneLocalText('palacio-mu'), /não tem porta de entrada/);
   assert.equal(sceneById('coliseu').region, 'santuario');
+  // 📍Local temporária: tempo de leitura pelo tamanho da descrição
+  // (4s + 0,45s/palavra, mínimo 10s, máximo 30s), depois some do chat.
+  assert.equal(readingTimeSeconds(sceneLocalText('santuario')), 10); // curta: mínimo
+  assert.equal(readingTimeSeconds(sceneLocalText('doze-casas')), 16);
+  assert.equal(readingTimeSeconds(sceneLocalText('salao-grande-mestre')), 18); // a mais longa
+  assert.equal(readingTimeSeconds('curto'), LOCAL_MESSAGE_MIN_SECONDS);
+  assert.equal(readingTimeSeconds('palavra '.repeat(200)), LOCAL_MESSAGE_MAX_SECONDS);
+  for (const sc of SCENES) {
+    const msg = sceneLocalMessageText(sc.id);
+    assert.ok(msg.endsWith(sc.local), sc.id);
+    const ttl = tempMessageTtlMs(msg);
+    assert.ok(ttl >= LOCAL_MESSAGE_MIN_SECONDS * 1000 && ttl <= 18 * 1000, `${sc.id}: ${ttl}`);
+    const posted = { text: msg, createdAt: 1000 };
+    assert.equal(isTempMessageVisible(posted, 1000 + ttl - 1), true, sc.id);
+    assert.equal(isTempMessageVisible(posted, 1000 + ttl + 1), false, sc.id);
+  }
 });

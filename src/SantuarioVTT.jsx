@@ -19,7 +19,7 @@ import {
   APP_VERSION, MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
+  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalMessageText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, DICE_SKINS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -1269,7 +1269,7 @@ export default function SantuarioVTT() {
     if (localRef.current) persistLocal({ sceneId: id });
     else set(roomRef('sceneId'), id).catch(() => showNotice('Não foi possível trocar o cenário.'));
     setScenePicker(false);
-    systemMsg(sceneLocalText(id));
+    systemMsg(sceneLocalMessageText(id));
   };
   const clearChat = () => {
     postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'clear', text: '✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!' });
@@ -1287,20 +1287,25 @@ export default function SantuarioVTT() {
   const renderMsg = (m) => {
     const mine = (authUid && m.authorUid === authUid) || m.ownerId === playerId;
     const hideMeta = m.kind === 'narrate' || m.kind === 'system' || /narrador|santuário/i.test(m.author);
-    // Mensagem temporária [TEMP:segundos]
+    // Mensagem temporária [TEMP:segundos]: some depois do tempo de
+    // leitura. O aviso de entrada vira cartão central; a mensagem
+    // 📍Local mantém o balão do Santuário, só não fica fixa no chat.
     const temp = m.text.match(/^\[TEMP:(\d+)\]\s*/);
+    const displayText = temp ? m.text.replace(temp[0], '') : m.text;
     if (temp) {
       if (!isTempMessageVisible(m)) return null;
-      return (
-        <div key={m.id} className="flex justify-center">
-          <div className="narrate-card max-w-[92%] px-4 py-2 text-center text-sm text-amber-100">{m.text.replace(temp[0], '')}</div>
-        </div>
-      );
+      if (!displayText.startsWith('📍Local:')) {
+        return (
+          <div key={m.id} className="flex justify-center">
+            <div className="narrate-card max-w-[92%] px-4 py-2 text-center text-sm text-amber-100">{displayText}</div>
+          </div>
+        );
+      }
     }
     // Cartão de imagem [IMG:id] legenda — id de armadura, cenário ou rosto.
     // Parser tolerante (model.js): código em qualquer posição, texto ao
     // redor vira legenda e o literal nunca aparece para os jogadores.
-    const imgCard = parseImgCard(m.text);
+    const imgCard = parseImgCard(displayText);
     if (imgCard) {
       const armor = resolveArmorByImgId(imgCard.id);
       const scene = resolveSceneByImgId(imgCard.id);
@@ -1327,7 +1332,7 @@ export default function SantuarioVTT() {
         </div>
       );
     }
-    if (/digitando/i.test(m.text) && m.id === msgs[msgs.length - 1]?.id && Date.now() - (m.createdAt || m.ts) < 25000) {
+    if (/digitando/i.test(displayText) && m.id === msgs[msgs.length - 1]?.id && Date.now() - (m.createdAt || m.ts) < 25000) {
       return (
         <div key={m.id} className="flex items-end gap-2">
           <Face avatar={m.avatar} size={46} ring={m.color} status={statusFromHpText(m.hpText)} />
@@ -1340,15 +1345,15 @@ export default function SantuarioVTT() {
         <div key={m.id} className="flex justify-center">
           <div className="narrate-card max-w-[92%] px-4 py-2.5 text-center">
             <div className="text-[10px] font-bold text-amber-300"><Face avatar={m.avatar} size={16} ring={m.color} /> {m.author}</div>
-            <div className="whitespace-pre-line text-sm italic text-amber-50">{m.text}</div>
+            <div className="whitespace-pre-line text-sm italic text-amber-50">{displayText}</div>
             <div className="text-[10px] text-slate-300/80">{m.time}</div>
           </div>
         </div>
       );
     }
     if (['roll', 'spell', 'crit'].includes(m.kind)) {
-      const points = m.text.match(/(\d+)\s*PONTOS/)?.[1] ?? '?';
-      const rollText = m.text.replace(/^([^\n]*\bSentir)(?=\n|$)/, '$1 o cosmo');
+      const points = displayText.match(/(\d+)\s*PONTOS/)?.[1] ?? '?';
+      const rollText = displayText.replace(/^([^\n]*\bSentir)(?=\n|$)/, '$1 o cosmo');
       const isSentir = /^[^\n]*\bSentir\b/.test(rollText);
       const isOcultar = /^🌑?\s*Ocultar\b/.test(rollText);
       const isMental = /^🌀?\s*Mental\b/.test(rollText);
@@ -1382,7 +1387,7 @@ export default function SantuarioVTT() {
         </div>
       );
     }
-    const shout = m.kind === 'chat' && isShout(m.text);
+    const shout = m.kind === 'chat' && isShout(displayText);
     const banner = m.kind === 'zero' || m.kind === 'armor' ? '⚠️ ALERTA ⚠️'
       : m.kind === 'dead' ? '💀 MORTO 💀' : null;
     return (
@@ -1394,7 +1399,7 @@ export default function SantuarioVTT() {
             {m.author}{hideMeta ? '' : <span className="font-semibold text-slate-200"> • {m.rank} • {m.hpText}</span>}
           </div>
           <div className={`whitespace-pre-line text-slate-50 ${shout ? 'text-base font-black uppercase' : 'text-sm'}`}>
-            {m.kind === 'chat' ? `${shout ? '🗯️' : '💬'} ${m.text}` : m.text}
+            {m.kind === 'chat' ? `${shout ? '🗯️' : '💬'} ${displayText}` : displayText}
           </div>
           {banner && <div className={m.kind === 'dead' ? 'crit-banner' : 'alert-banner'}>{banner}</div>}
           <div className="text-right text-[10px] text-slate-300/80">{m.time}</div>
@@ -1949,7 +1954,7 @@ export default function SantuarioVTT() {
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-slate-400">Ao trocar, o chat posta a mensagem 📍Local do cenário.</p>
+            <p className="text-[10px] text-slate-400">Ao trocar, o chat posta a mensagem 📍Local por tempo suficiente para ler a descrição; depois ela some.</p>
           </div>
         </div>
       )}
