@@ -8,10 +8,11 @@ import {
   totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
   APP_VERSION, sceneById, sceneLocalText, sceneLocalMessageText, readingTimeSeconds, LOCAL_MESSAGE_MIN_SECONDS, LOCAL_MESSAGE_MAX_SECONDS,
+  CLEAR_MESSAGE_TTL_SECONDS, clearMessageText, isClearNoticeVisible,
 } from '../src/lib/model.js';
 
 test('versão do jogo exibida no topo', () => {
-  assert.equal(APP_VERSION, '2.4');
+  assert.equal(APP_VERSION, '2.5');
 });
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
@@ -114,8 +115,33 @@ test('merge de fichas/mensagens e limpar tela append-only', () => {
     { id: 'm3', author: 'Ban', text: 'depois', createdAt: 3, ts: 3 },
   ]);
   assert.deepEqual(msgs.map((m) => m.id), ['m2', 'm3']);
+  assert.equal(msgs[0].kind, 'clear'); // marcador fica, escondendo o que veio antes
   assert.deepEqual(validateMsg({ ...msgs[1], createdAt: 3 }), []);
   assert.equal(serializeMsg(msgs[1]).text, 'depois');
+});
+
+test('aviso de limpar a tela some depois de 3 segundos', () => {
+  assert.equal(CLEAR_MESSAGE_TTL_SECONDS, 3);
+  const text = clearMessageText();
+  assert.equal(text, '[TEMP:3] ✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!');
+  assert.equal(tempMessageTtlMs(text), 3000);
+  const now = 100000;
+  const novo = { id: 'c1', author: 'Narrador', text, kind: 'clear', createdAt: now, ts: now };
+  assert.equal(isClearNoticeVisible(novo, now + 2999), true);
+  assert.equal(isClearNoticeVisible(novo, now + 3001), false);
+  // Aviso antigo já postado (sem [TEMP:3]) também some passado o tempo.
+  const antigo = { ...novo, text: '✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!' };
+  assert.equal(isClearNoticeVisible(antigo, now + 2999), true);
+  assert.equal(isClearNoticeVisible(antigo, now + 3001), false);
+  assert.equal(isClearNoticeVisible({ ...novo, kind: 'narrate' }, now), false);
+  // Depois que o aviso some, as mensagens de antes da limpeza não voltam.
+  const msgs = mergeMessages([], [
+    { id: 'm1', author: 'Ban', text: 'antes', createdAt: now - 1000, ts: now - 1000 },
+    novo,
+    { id: 'm3', author: 'Ban', text: 'depois', createdAt: now + 4000, ts: now + 4000 },
+  ]);
+  assert.deepEqual(msgs.map((m) => m.id), ['c1', 'm3']);
+  assert.equal(isClearNoticeVisible(msgs[0], now + 4000), false);
 });
 
 test('sem armadura: PA 0, só Esquiva, vários ao mesmo tempo', () => {

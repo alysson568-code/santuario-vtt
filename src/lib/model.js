@@ -12,7 +12,7 @@
 import { ALL_ARMORS, ARMOR_BY_NAME, AVATAR_FACES, SCENES } from './armors.js';
 
 // Versão exibida no topo; a cada atualização publicada sobe 0.1 (1.8 → 1.9 → 2.0 → 2.1...).
-export const APP_VERSION = '2.4';
+export const APP_VERSION = '2.5';
 export const SCHEMA_VERSION = 2;
 export const MSG_PAGE_SIZE = 200;
 export const LIMITS = { name: 40, author: 60, message: 500, attr: 20, statMax: 999, roomCodeMin: 3, roomCodeMax: 32 };
@@ -407,7 +407,10 @@ export function mergeMessages(legacyMsgs, messagesMapOrArray, { includeCleared =
   let clearIdx = -1;
   merged.forEach((m, i) => { if (m.kind === 'clear') clearIdx = i; });
   if (clearIdx === -1) return merged;
-  return [{ ...merged[clearIdx], kind: 'narrate' }, ...merged.slice(clearIdx + 1).filter((m) => m.kind !== 'clear')];
+  // O marcador 'clear' continua na lista (escondendo tudo que veio
+  // antes) mesmo depois que o aviso some da tela: limpar não pode
+  // fazer as mensagens antigas voltarem.
+  return [merged[clearIdx], ...merged.slice(clearIdx + 1).filter((m) => m.kind !== 'clear')];
 }
 export function isOwnChar(char, { uid: authUid, playerId } = {}) {
   if (!char || char.isNpc) return false;
@@ -484,6 +487,20 @@ export function tempMessageTtlMs(text) {
 export function isTempMessageVisible(msg, now = Date.now()) {
   const ttl = tempMessageTtlMs(msg?.text);
   if (ttl === null) return false;
+  return now - (Number(msg.createdAt || msg.ts) || 0) <= ttl;
+}
+// Aviso de limpar a tela: aparece para a mesa saber que o Mestre
+// limpou e some depois de 3 segundos, sem ficar fixo no chat limpo.
+// Vale também para o aviso antigo já postado (sem [TEMP:3]): passado
+// o tempo, ele some — mas o marcador continua escondendo o que veio
+// antes (mergeMessages), então nada antigo volta.
+export const CLEAR_MESSAGE_TTL_SECONDS = 3;
+export function clearMessageText() {
+  return `[TEMP:${CLEAR_MESSAGE_TTL_SECONDS}] ✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!`;
+}
+export function isClearNoticeVisible(msg, now = Date.now()) {
+  if (!msg || msg.kind !== 'clear') return false;
+  const ttl = tempMessageTtlMs(msg.text) ?? CLEAR_MESSAGE_TTL_SECONDS * 1000;
   return now - (Number(msg.createdAt || msg.ts) || 0) <= ttl;
 }
 // Mensagem 📍Local ao trocar de cenário: fica tempo suficiente para ler

@@ -19,7 +19,7 @@ import {
   APP_VERSION, MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
-  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalMessageText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
+  resolveArmorByImgId, resolveSceneByImgId, sceneById, sceneLocalMessageText, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, clearMessageText, isClearNoticeVisible, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
   TESTS, DICE_SKINS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, sortCharsForScene, tierForPoints,
   ARENA_CHALLENGE_TTL_MS, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired,
   normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
@@ -529,12 +529,14 @@ export default function SantuarioVTT() {
     openScenePeek();
   };
   // Mensagem temporária some na hora certa: enquanto houver uma viva,
-// reavalia a cada 250ms (o aviso de entrada dura só 2s).
+// reavalia a cada 250ms (o aviso de entrada dura só 2s e o de
+// limpar a tela, 3s).
   useEffect(() => {
-    if (!msgs.some((m) => isTempMessageVisible(m))) return undefined;
+    const hasLiveTemp = () => msgs.some((m) => isTempMessageVisible(m) || isClearNoticeVisible(m));
+    if (!hasLiveTemp()) return undefined;
     const t = setInterval(() => {
       setTempTick((n) => n + 1);
-      if (!msgs.some((m) => isTempMessageVisible(m))) clearInterval(t);
+      if (!hasLiveTemp()) clearInterval(t);
     }, 250);
     return () => clearInterval(t);
   }, [msgs]);
@@ -1272,7 +1274,7 @@ export default function SantuarioVTT() {
     systemMsg(sceneLocalMessageText(id));
   };
   const clearChat = () => {
-    postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'clear', text: '✦ A tela foi limpa pelo Mestre. Que o cosmo de vocês brilhe!' });
+    postMsg({ author: 'Narrador', avatar: '📜', hpText: 'PV -', rank: 'Mestre', isNpc: true, color: '#f5d487', kind: 'clear', text: clearMessageText() });
   };
   const switchRoom = (code) => {
     const clean = normalizeRoomCode(code);
@@ -1287,12 +1289,16 @@ export default function SantuarioVTT() {
   const renderMsg = (m) => {
     const mine = (authUid && m.authorUid === authUid) || m.ownerId === playerId;
     const hideMeta = m.kind === 'narrate' || m.kind === 'system' || /narrador|santuário/i.test(m.author);
+    // Aviso de limpar a tela: cartão do Narrador por 3 segundos e
+    // depois some (inclusive o aviso antigo já postado). O marcador
+    // continua na lista escondendo as mensagens anteriores.
+    if (m.kind === 'clear' && !isClearNoticeVisible(m)) return null;
     // Mensagem temporária [TEMP:segundos]: some depois do tempo de
     // leitura. O aviso de entrada vira cartão central; a mensagem
     // 📍Local mantém o balão do Santuário, só não fica fixa no chat.
     const temp = m.text.match(/^\[TEMP:(\d+)\]\s*/);
     const displayText = temp ? m.text.replace(temp[0], '') : m.text;
-    if (temp) {
+    if (temp && m.kind !== 'clear') {
       if (!isTempMessageVisible(m)) return null;
       if (!displayText.startsWith('📍Local:')) {
         return (
@@ -1340,7 +1346,7 @@ export default function SantuarioVTT() {
         </div>
       );
     }
-    if (m.kind === 'narrate') {
+    if (m.kind === 'narrate' || m.kind === 'clear') {
       return (
         <div key={m.id} className="flex justify-center">
           <div className="narrate-card max-w-[92%] px-4 py-2.5 text-center">
