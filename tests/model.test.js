@@ -11,7 +11,7 @@ import {
 } from '../src/lib/model.js';
 
 test('versão do jogo exibida no topo', () => {
-  assert.equal(APP_VERSION, '1.8');
+  assert.equal(APP_VERSION, '1.9');
 });
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
