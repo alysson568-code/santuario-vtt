@@ -7,7 +7,12 @@ import {
   NO_ARMOR, RANDOM_FEMALE_NAMES, RANDOM_MALE_NAMES, TESTS, paMax, randomName, rollAction, rollTechnique, rollTest, serializeChar, serializeMsg, tierForPoints,
   totalStats, validateChar, validateMsg, DICE_SKINS, DICE_SKIN_IDS, DEFAULT_DICE_SKIN, normalizeDiceSkin, normalizeSpecialDiceSkins, specialDiceSkin,
   ARENA_MAX_EXCHANGES, applyArenaExchange, arenaAttackPlan, arenaBusyUid, arenaMatchExpired, arenaReactionPlan, normalizeArenaMatch, normalizeArenaPlayer, resolveArenaExchange,
+  APP_VERSION,
 } from '../src/lib/model.js';
+
+test('versão do jogo exibida no topo', () => {
+  assert.equal(APP_VERSION, '1.8');
+});
 
 test('armaduras: 96 (jogador 14/20/12 c/ Sem armadura, NPC 21 Bronze/19 Prata/10 Ouro)', () => {
   assert.equal(ALL_ARMORS.length, 96);

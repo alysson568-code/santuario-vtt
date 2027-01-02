@@ -16,7 +16,7 @@ import {
 } from './lib/armors.js';
 import {
   ATTR_KEYS, ATTR_LABELS, COLORS, DEFAULT_ATTRS, FACE_IDS, FEMALE_FACES, LIMITS, MALE_FACES, NPC_FACES, NPC_MALE_FACES, NPC_FEMALE_FACES, MAX_POINTS, START_POINTS,
-  MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
+  APP_VERSION, MSG_PAGE_SIZE, SCHEMA_VERSION, allowedArmors, charStatus, clamp, d6,
   canControlChar, canCreateNpc, canManageChar, canOpenCharPanel, canSeeChar, detectArmorBreaks, generateRoomCode, isNpcChar, isOwnChar, mergeCharacters,
   mergeMessages, normalizeChar, normalizeMsg, normalizeRoomCode, notificationForMessages, parseImgCard, pick, randomName,
   resolveArmorByImgId, resolveSceneByImgId, shouldPostEntryNotice, shouldShowWelcome, entryNoticeText, isTempMessageVisible, tempMessageTtlMs, welcomeState, SYSTEM_FACE_ID, SYSTEM_HELP,
@@ -1470,7 +1470,8 @@ export default function SantuarioVTT() {
           onClose={() => setScenePeek(null)} />
       )}
       <div className="relative z-10 mx-auto flex h-full min-h-0 w-full max-w-2xl flex-col">
-        <header className="glass-header shrink-0 px-3 py-2.5">
+        <header className="glass-header relative shrink-0 px-3 py-2.5">
+          <span className="absolute right-3 top-2 text-[7px] font-semibold leading-none tracking-wide text-amber-200/60" aria-label={`Versão ${APP_VERSION}`}>Versão {APP_VERSION}</span>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-lg text-amber-400">✦</span>
